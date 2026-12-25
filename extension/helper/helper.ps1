@@ -1,0 +1,282 @@
+# Penghubung Stargazer: dijalankan Chrome (native messaging) supaya tombol di extension bisa menyalakan
+# PLaMo, Claude, dan server Python tanpa membuka file apa pun. Hanya ID extension yang terdaftar yang bisa memakainya.
+#   tanpa opsi      : dijalankan Chrome; pesan JSON lewat stdin/stdout
+#   -Run <nama>     : dijalankan penghubung sendiri; menyiapkan lalu menjalankan satu layanan
+#   -Install <id>   : mendaftarkan penghubung untuk extension dengan ID itu
+# Berkas ini sengaja hanya berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8 tanpa BOM.
+param([string]$Data = $PSScriptRoot, [string]$Run, [string]$Install)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$VERSION = 1 # samakan dengan HELPER_VERSION di service.js
+$HOST_NAME = 'com.stargazer.helper'
+$PORTS = @{ server = 5566; plamo = 5567; claude = 5568 }
+$SHELL = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+$Data = [IO.Path]::GetFullPath($Data)
+$Logs = Join-Path $Data 'log'
+$Python = Join-Path $Data 'python\tools\python.exe'
+$Venv = Join-Path $Data '.venv\Scripts\python.exe'
+$VenvDone = Join-Path $Data '.venv\installed.ok'
+$Llama = Join-Path $Data 'plamo\llama-b13171'
+$Model = Join-Path $Data 'plamo\plamo-3-translate-0.8b-Q4_K_M.gguf'
+
+$FILES = @{
+  python = @{ label = 'Python'; size = 14515433; sha = '0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8'
+    url = 'https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg' }
+  llama = @{ label = 'llama.cpp'; size = 25741203; sha = '5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef'
+    url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-x64.zip' }
+  model = @{ label = 'model PLaMo'; size = 573126848; sha = '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6'
+    url = 'https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/plamo-3-translate-0.8b-Q4_K_M.gguf' }
+}
+
+function Write-Text($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false)) }
+
+# Baris terakhir yang berisi, walau berkasnya sedang ditulis proses lain.
+function Get-LastLine($path) {
+  if (-not (Test-Path -LiteralPath $path)) { return '' }
+  $file = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+  try {
+    $size = [Math]::Min(4096, $file.Length)
+    [void]$file.Seek(-$size, 'End')
+    $bytes = New-Object byte[] $size
+    $read = $file.Read($bytes, 0, $size)
+  } finally { $file.Close() }
+  $line = [Text.Encoding]::UTF8.GetString($bytes, 0, $read) -split '[\r\n]+' | Where-Object { $_.Trim() } | Select-Object -Last 1
+  if (-not $line) { return '' }
+  $line = $line.Trim()
+  $line.Substring(0, [Math]::Min(200, $line.Length))
+}
+
+function Test-Listening($name) {
+  $all = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+  [bool]($all | Where-Object { $_.Port -eq $PORTS[$name] })
+}
+
+# ---------- Mendaftarkan ----------
+if ($Install) {
+  if ($Install -notmatch '^[a-p]{32}$') { throw "ID extension tidak valid: $Install" }
+  $same = $PSScriptRoot.TrimEnd('\') -eq $Data.TrimEnd('\')
+  $script = if ($same) { '%~dp0helper.ps1' } else { Join-Path $PSScriptRoot 'helper.ps1' }
+  $launcher = Join-Path $Data 'stargazer-host.bat' # hanya dipanggil Chrome, tidak perlu dibuka
+  [IO.File]::WriteAllText($launcher, "@`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`" -Data `"%~dp0.`"`r`n", [Text.Encoding]::Default)
+  $manifest = Join-Path $Data 'stargazer-host.json'
+  Write-Text $manifest (@{ name = $HOST_NAME; description = 'Stargazer'; path = $launcher; type = 'stdio'; allowed_origins = @("chrome-extension://$Install/") } | ConvertTo-Json)
+  $key = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HOST_NAME"
+  if (-not (Test-Path $key)) { [void](New-Item $key -Force) }
+  Set-Item $key -Value $manifest
+  return
+}
+
+[void](New-Item -ItemType Directory -Force $Logs)
+$stateOf = { param($name) Join-Path $Logs "$name.state" }
+$pidOf = { param($name) Join-Path $Logs "$name.pid" }
+
+# ---------- Satu layanan: siapkan, lalu jalankan ----------
+if ($Run) {
+  $state = & $stateOf $Run
+  function Set-State($kind, $text, $progress = '') {
+    try { Write-Text $state "$kind|$progress|$text" } catch [IO.IOException] {} # sedang dibaca; giliran berikutnya
+  }
+
+  function Start-Logged($exe, $list) {
+    $out = Join-Path $Logs "$Run.log"; $err = Join-Path $Logs "$Run.err.log"
+    $quoted = $list | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+    $p = Start-Process $exe -ArgumentList $quoted -WorkingDirectory $Data -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    [void]$p.Handle # tanpa ini ExitCode kosong
+    $p
+  }
+  # Menunggu sampai selesai; baris log terakhir menjadi keterangan di extension selama layanannya belum siap.
+  function Invoke-Logged($text, $exe, $list) {
+    Set-State 'busy' $text
+    $p = Start-Logged $exe $list
+    while (-not $p.WaitForExit(700)) {
+      if (-not (Test-Listening $Run)) {
+        $line = Get-LastLine (Join-Path $Logs "$Run.log")
+        Set-State 'busy' $(if ($line) { $line } else { $text })
+      }
+    }
+    if ($p.ExitCode) {
+      $why = Get-LastLine (Join-Path $Logs "$Run.err.log")
+      if (-not $why) { $why = Get-LastLine (Join-Path $Logs "$Run.log") }
+      throw $(if ($why) { $why } else { "$text gagal ($($p.ExitCode))" })
+    }
+  }
+
+  function Get-File($name, $to) {
+    $f = $FILES[$name]; $part = "$to.part"; $text = "Mengunduh $($f.label)"
+    [void](New-Item -ItemType Directory -Force (Split-Path $to))
+    Set-State 'busy' $text 0
+    $have = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
+    if ($have -lt $f.size) {
+      $p = Start-Logged (Join-Path $env:SystemRoot 'System32\curl.exe') @('-L', '--fail', '-sS', '-C', '-', '-o', $part, $f.url)
+      while (-not $p.WaitForExit(500)) {
+        $have = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
+        Set-State 'busy' $text ([Math]::Min(1, $have / $f.size)).ToString('0.000', [Globalization.CultureInfo]::InvariantCulture)
+      }
+      if ($p.ExitCode) { throw "$text gagal. Cek koneksi internet, lalu coba lagi." }
+    }
+    Set-State 'busy' "Memeriksa $($f.label)"
+    if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $f.sha) {
+      Remove-Item -LiteralPath $part
+      throw "Unduhan $($f.label) rusak."
+    }
+    Move-Item -LiteralPath $part $to -Force
+  }
+  function Expand-To($zip, $dir) {
+    Set-State 'busy' 'Membuka paket'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $tmp = "$dir.tmp" # baru diberi nama asli setelah lengkap
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
+    Move-Item -LiteralPath $tmp $dir
+    Remove-Item -LiteralPath $zip
+  }
+  # Python sendiri di folder data, jadi tidak bergantung pada yang terpasang di komputer.
+  function Get-Python {
+    if (-not (Test-Path -LiteralPath $Python)) {
+      $zip = Join-Path $Data 'python.zip'
+      Get-File 'python' $zip
+      Expand-To $zip (Join-Path $Data 'python')
+    }
+    $Python
+  }
+
+  try {
+    $env:STARGAZER_DATA = $Data
+    $env:PYTHONUTF8 = '1'
+    $env:PYTHONUNBUFFERED = '1'
+    $env:PYTHONDONTWRITEBYTECODE = '1' # folder berawalan "_" di dalam extension membuat Chrome menolak memuatnya
+    if ($Run -eq 'plamo') {
+      $exe = Join-Path $Llama 'llama-server.exe'
+      if (-not (Test-Path -LiteralPath $exe)) {
+        $zip = Join-Path $Data 'plamo\llama.zip'
+        Get-File 'llama' $zip
+        if (Test-Path -LiteralPath $Llama) { Remove-Item -LiteralPath $Llama -Recurse -Force } # sisa pemasangan yang tidak lengkap
+        Expand-To $zip $Llama
+      }
+      if (-not (Test-Path -LiteralPath $Model)) { Get-File 'model' $Model }
+      Set-State 'busy' 'Memuat model PLaMo'
+      $p = Start-Logged $exe @('-m', $Model, '--host', '127.0.0.1', '--port', $PORTS.plamo, '-c', '4096', '-np', '1', '--swa-full')
+      $p.WaitForExit()
+      throw 'PLaMo berhenti sendiri.'
+    }
+    if ($Run -eq 'claude') {
+      $py = if (Test-Path -LiteralPath $Venv) { $Venv } else { Get-Python }
+      Invoke-Logged 'Menyalakan penghubung Claude' $py @((Join-Path $PSScriptRoot 'claude_bridge.py'))
+      throw 'Penghubung Claude berhenti sendiri.'
+    }
+    if ($Run -eq 'server') {
+      if (-not (Test-Path -LiteralPath $VenvDone)) {
+        if (-not (Test-Path -LiteralPath $Venv)) { Invoke-Logged 'Menyiapkan Python' (Get-Python) @('-m', 'venv', (Join-Path $Data '.venv')) }
+        Invoke-Logged 'Memasang pustaka server' $Venv @('-m', 'pip', 'install', '--no-input', '--disable-pip-version-check', '-r', (Join-Path $PSScriptRoot 'requirements.txt'))
+        Write-Text $VenvDone 'ok'
+      }
+      Invoke-Logged 'Memuat model server' $Venv @((Join-Path $PSScriptRoot 'stargazer_server.py'))
+      throw 'Server berhenti sendiri.'
+    }
+    throw "layanan tidak dikenal: $Run"
+  } catch {
+    Set-State 'error' ($_.Exception.Message -replace '[\r\n|]+', ' ')
+  }
+  return
+}
+
+# ---------- Dijalankan Chrome ----------
+$stdin = [Console]::OpenStandardInput()
+$stdout = [Console]::OpenStandardOutput()
+$started = @{}
+
+function Read-Bytes($count) {
+  $buffer = New-Object byte[] $count
+  $got = 0
+  while ($got -lt $count) {
+    $n = $stdin.Read($buffer, $got, $count - $got)
+    if ($n -le 0) { return $null } # Chrome ditutup atau extension dimuat ulang
+    $got += $n
+  }
+  , $buffer
+}
+function Send-Reply($reply) {
+  $bytes = [Text.Encoding]::UTF8.GetBytes(($reply | ConvertTo-Json -Compress -Depth 4))
+  $stdout.Write([BitConverter]::GetBytes([int]$bytes.Length), 0, 4)
+  $stdout.Write($bytes, 0, $bytes.Length)
+  $stdout.Flush()
+}
+
+# Proses layanan yang masih hidup, termasuk sisa penghubung sebelumnya yang mati mendadak.
+function Get-Worker($name) {
+  $file = & $pidOf $name
+  if (-not (Test-Path -LiteralPath $file)) { return $null }
+  $id, $ticks = (Get-Content -LiteralPath $file -Raw).Trim() -split ' '
+  $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+  if ($p -and "$($p.StartTime.Ticks)" -eq $ticks) { return $p }
+  $null
+}
+function Stop-One($name) {
+  $p = Get-Worker $name
+  if ($p) { Start-Process taskkill.exe -ArgumentList "/PID $($p.Id) /T /F" -WindowStyle Hidden -Wait }
+  foreach ($f in (& $pidOf $name), (& $stateOf $name)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f } }
+}
+function Start-One($name) {
+  if ((Get-Worker $name) -or (Test-Listening $name)) { return }
+  Write-Text (& $stateOf $name) 'busy||Menyiapkan'
+  $line = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Data `"$Data`" -Run $name"
+  $p = Start-Process $SHELL -ArgumentList $line -WindowStyle Hidden -PassThru
+  Write-Text (& $pidOf $name) "$($p.Id) $($p.StartTime.Ticks)"
+  $started[$name] = $true
+}
+function Test-Ready($name) {
+  if (-not (Test-Listening $name)) { return $false }
+  if ($name -ne 'plamo') { return $true }
+  try { # llama-server sudah membuka port sebelum modelnya selesai dimuat
+    $req = [Net.WebRequest]::Create("http://127.0.0.1:$($PORTS.plamo)/health")
+    $req.Timeout = 1500; $req.Proxy = $null
+    $req.GetResponse().Close()
+    $true
+  } catch { $_.Exception.InnerException -is [Net.WebException] -and $_.Exception.InnerException.Status -eq 'Timeout' } # sibuk menerjemahkan
+}
+function Get-Status($name) {
+  $worker = [bool](Get-Worker $name)
+  $installed = switch ($name) {
+    'plamo' { (Test-Path -LiteralPath $Model) -and (Test-Path -LiteralPath $Llama) }
+    'server' { Test-Path -LiteralPath $VenvDone }
+    default { $true }
+  }
+  $s = @{ version = $VERSION; state = 'off'; text = ''; progress = $null; own = $worker; installed = $installed }
+  if (Test-Ready $name) { $s.state = 'on'; return $s }
+  $file = & $stateOf $name
+  $kind, $progress, $text = '', '', ''
+  if (Test-Path -LiteralPath $file) {
+    try { $kind, $progress, $text = [IO.File]::ReadAllText($file) -split '\|', 3 } catch [IO.IOException] {}
+  }
+  if ($worker) {
+    $s.state = 'busy'; $s.text = "$text"
+    if ($progress) { $s.progress = [double]::Parse($progress, [Globalization.CultureInfo]::InvariantCulture) }
+  } elseif ($kind -eq 'error') {
+    $s.state = 'error'; $s.text = "$text"
+  }
+  $s
+}
+
+try {
+  while ($true) {
+    $head = Read-Bytes 4
+    if ($null -eq $head) { break }
+    $size = [BitConverter]::ToInt32($head, 0)
+    if ($size -le 0 -or $size -gt 65536) { break }
+    $body = Read-Bytes $size
+    if ($null -eq $body) { break }
+    $msg = [Text.Encoding]::UTF8.GetString($body) | ConvertFrom-Json
+    try {
+      $name = "$($msg.name)"
+      if (-not $PORTS.ContainsKey($name)) { throw 'layanan tidak dikenal' }
+      if ($msg.cmd -eq 'start') { Start-One $name } elseif ($msg.cmd -eq 'stop') { Stop-One $name }
+      Send-Reply @{ id = $msg.id; ok = $true; result = (Get-Status $name) }
+    } catch {
+      Send-Reply @{ id = $msg.id; ok = $false; error = $_.Exception.Message }
+    }
+  }
+} finally {
+  foreach ($name in @($started.Keys)) { Stop-One $name }
+}

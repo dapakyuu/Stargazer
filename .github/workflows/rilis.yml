@@ -1,0 +1,40 @@
+# Setiap tag v* menghasilkan rilis berisi zip extension yang siap dipasang.
+name: Rilis
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cocokkan tag dengan versi di manifest
+        run: test "v$(jq -r .version extension/manifest.json)" = "$GITHUB_REF_NAME"
+      - name: Buat zip
+        run: |
+          mv extension Stargazer
+          zip -r "Stargazer-${GITHUB_REF_NAME#v}.zip" Stargazer
+      - name: Terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > catatan.md <<'CATATAN'
+          Unduh `Stargazer-x.x.x.zip` di bagian **Assets** di bawah (bukan "Source code").
+
+          **Pasang pertama kali** (Chrome atau Edge 116+, di komputer)
+
+          1. Ekstrak ke folder tetap. Jangan dipindah atau dihapus setelah dipasang.
+          2. Buka `chrome://extensions`, lalu nyalakan **Developer mode**.
+          3. Klik **Load unpacked**, lalu pilih folder **Stargazer** hasil ekstrak.
+          4. Klik ikon Stargazer, lalu **Unduh model**.
+
+          **Memperbarui:** timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions.
+
+          Petunjuk lengkap ada di [README](https://github.com/dapakyuu/Stargazer#readme).
+          CATATAN
+          gh release create "$GITHUB_REF_NAME" "Stargazer-${GITHUB_REF_NAME#v}.zip" --title "Stargazer ${GITHUB_REF_NAME#v}" --notes-file catatan.md

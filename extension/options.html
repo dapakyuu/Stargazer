@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Pengaturan Stargazer</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="panel-frame.js"></script>
+  <style>
+    main { max-width: 600px; margin: 40px auto; padding: 0 20px 60px; display: grid; gap: 16px; }
+    .brand img { width: 40px; height: 40px; }
+    .brand h1 { font-size: 22px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .inline { display: flex; align-items: center; gap: 12px; }
+    .inline .hint { margin: 0; }
+    .actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; background: var(--bg); }
+    #saved { color: var(--muted); font-size: 13px; }
+    .back { display: none; }
+    /* Di popup atau panel melayang */
+    .compact:not(.framed) body { min-width: 340px; }
+    .compact .back { display: inline; }
+    .compact .brand img { display: none; }
+    @media (max-width: 520px) {
+      main { margin: 0; padding: 14px 14px 0; gap: 12px; }
+      .brand h1 { font-size: 17px; }
+      .two { grid-template-columns: minmax(0, 1fr); }
+      .inline { flex-wrap: wrap; gap: 8px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><a class="back" href="popup.html">Kembali</a><img src="icons/logo.svg" alt=""><h1>Pengaturan Stargazer</h1></div>
+
+    <details class="card" open>
+      <summary><h2>Umum</h2></summary>
+      <div class="body">
+      <div class="two">
+        <div>
+          <label for="sourceLang">Bahasa asli</label>
+          <select id="sourceLang">
+            <option value="ja">Jepang</option>
+            <option value="ko">Korea</option>
+            <option value="zh">China</option>
+          </select>
+        </div>
+        <div>
+          <label for="lang">Bahasa tujuan</label>
+          <select id="lang">
+            <option value="id">Bahasa Indonesia</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="engine">Penerjemah utama</label>
+        <select id="engine">
+          <option value="deepl">DeepL</option>
+          <option value="gemini">Gemini</option>
+          <option value="siliconflow">SiliconFlow</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="plamo">PLaMo lokal (CPU)</option>
+          <option value="custom">Server AI (Ollama, LM Studio, lainnya)</option>
+          <option value="claude">Claude (paket sendiri)</option>
+          <option value="google">Google Translate</option>
+        </select>
+      </div>
+      <div class="keywarn" id="engineWarn" role="status" style="margin-top:-6px" hidden></div>
+      <p class="hint" style="margin-top:-6px">Kalau penerjemah utama gagal, Stargazer mencoba penerjemah lain yang punya key, lalu Google Translate (tanpa key, kualitas paling rendah). Untuk bahasa yang paling luwes, pilih penerjemah berbasis AI (Claude, Gemini, SiliconFlow, DeepSeek): mereka membaca satu halaman sekaligus, mengenali karakternya, dan diminta menulis seperti terjemahan fans.</p>
+      <div>
+        <label for="adultEngine">Penerjemah untuk manga dewasa</label>
+        <select id="adultEngine">
+          <option value="deepl">DeepL</option>
+          <option value="plamo">PLaMo lokal (CPU)</option>
+          <option value="custom">Server AI (Ollama, LM Studio, lainnya)</option>
+          <option value="google">Google Translate</option>
+        </select>
+        <div class="keywarn" id="adultWarn" role="status" hidden></div>
+        <p class="hint">Claude dan Gemini tidak mengizinkan konten seksual. Untuk seri yang ditandai <b>Manga dewasa</b> di popup, Stargazer memakai pilihan ini. nhentai, e-hentai, dan hitomi sudah ditandai dari awal. Paling luwes: Server AI dengan model lokal.</p>
+      </div>
+      <div>
+        <label for="processor">Pemroses gambar</label>
+        <select id="processor">
+          <option value="browser">Browser (ringan, tanpa server)</option>
+          <option value="server">Server Python (penghapusan teks lebih halus)</option>
+        </select>
+        <p class="hint">Browser menjalankan model kecil langsung di Chrome. Server Python memakai model yang lebih besar dan dijalankan dari kartu <b>Server</b> di bawah. Korea dan China selalu memakai Browser.</p>
+      </div>
+      <div>
+        <label class="switch"><span>AI membaca langsung dari gambar</span><input type="checkbox" id="vision"></label>
+        <div class="keywarn" id="visionWarn" role="status" hidden></div>
+        <p class="hint">Hanya untuk Gemini atau Server AI dengan model yang bisa melihat gambar, dan pemroses Browser. Gambar halaman dikirim ke penyedia itu, bukan cuma teksnya.</p>
+      </div>
+      <label class="switch"><span>Tombol saat kursor di atas gambar</span><input type="checkbox" id="hoverPill"></label>
+      </div>
+    </details>
+
+    <details class="card" data-engine="deepl">
+      <summary><h2>DeepL</h2></summary>
+      <div class="body">
+      <div>
+        <label for="deeplKey">API key</label>
+        <input id="deeplKey" type="password" autocomplete="off" placeholder="xxxxxxxx-xxxx-...:fx">
+        <p class="hint"><a href="panduan.html#deepl">Cara mendapatkan key</a>. Gratis 500.000 karakter/bulan. Akurat, tapi cenderung kaku karena menerjemahkan per kalimat.</p>
+      </div>
+      </div>
+    </details>
+
+    <details class="card" data-engine="gemini">
+      <summary><h2>Gemini</h2></summary>
+      <div class="body">
+      <div class="two">
+        <div>
+          <label for="geminiKey">API key</label>
+          <input id="geminiKey" type="password" autocomplete="off" placeholder="tempel key di sini">
+        </div>
+        <div>
+          <label for="geminiModel">Model</label>
+          <input id="geminiModel" type="text" autocomplete="off" placeholder="gemini-flash-latest">
+        </div>
+      </div>
+      <p class="hint"><a href="panduan.html#gemini">Cara mendapatkan key</a>. Di paket gratis, teks yang dikirim boleh dipakai Google untuk melatih model.</p>
+      </div>
+    </details>
+
+    <details class="card" data-engine="claude">
+      <summary><h2>Claude</h2></summary>
+      <div class="body">
+      <div>
+        <label for="claudeModel">Model</label>
+        <select id="claudeModel">
+          <option value="haiku">Haiku (cepat, paling hemat)</option>
+          <option value="sonnet">Sonnet (lebih luwes, jauh lebih boros)</option>
+        </select>
+      </div>
+      <p class="hint" style="margin:0">Memakai paket Claude milikmu lewat Claude Code yang sudah login di komputer ini, tanpa API key. Pemakaiannya memotong batas paketmu. Hanya untuk pemakaianmu sendiri.</p>
+      <div class="service" data-service="claude"></div>
+      </div>
+    </details>
+
+    <details class="card" data-engine="siliconflow">
+      <summary><h2>SiliconFlow</h2></summary>
+      <div class="body">
+      <div class="two">
+        <div>
+          <label for="siliconflowKey">API key</label>
+          <input id="siliconflowKey" type="password" autocomplete="off" placeholder="sk-...">
+        </div>
+        <div>
+          <label for="siliconflowRegion">Situs akun</label>
+          <select id="siliconflowRegion">
+            <option value="com">siliconflow.com (internasional)</option>
+            <option value="cn">siliconflow.cn (China)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="siliconflowModel">Model</label>
+        <input id="siliconflowModel" type="text" autocomplete="off" placeholder="Qwen/Qwen3-8B">
+        <p class="hint"><a href="panduan.html#siliconflow">Cara mendapatkan key</a>. Key hanya berlaku di situs tempat kamu mendaftar. Model gratis (mis. Qwen/Qwen3-8B) terutama ada di siliconflow.cn, yang pendaftarannya butuh nomor HP China. Cek label "Free" di halaman Models karena daftarnya bisa berubah.</p>
+      </div>
+      </div>
+    </details>
+
+    <details class="card" data-engine="deepseek">
+      <summary><h2>DeepSeek</h2></summary>
+      <div class="body">
+      <div class="two">
+        <div>
+          <label for="deepseekKey">API key</label>
+          <input id="deepseekKey" type="password" autocomplete="off" placeholder="sk-...">
+        </div>
+        <div>
+          <label for="deepseekModel">Model</label>
+          <input id="deepseekModel" type="text" autocomplete="off" placeholder="deepseek-flash">
+        </div>
+      </div>
+      <p class="hint"><a href="panduan.html#deepseek">Cara mendapatkan key</a>. API resmi DeepSeek tidak gratis: bayar per token dari saldo, tapi sangat murah. Yang gratis hanya aplikasi chat-nya.</p>
+      </div>
+    </details>
+
+    <details class="card" data-engine="custom">
+      <summary><h2>Server AI</h2></summary>
+      <div class="body">
+      <p class="hint" style="margin:0">Semua server yang kompatibel dengan OpenAI. Yang jalan di komputer sendiri gratis dan teksnya tidak keluar dari komputer. OpenRouter butuh key: <a href="panduan.html#openrouter">cara mendapatkannya</a>.</p>
+      <div class="two">
+        <div>
+          <label for="customPreset">Aplikasi</label>
+          <select id="customPreset">
+            <option value="http://127.0.0.1:11434/v1">Ollama</option>
+            <option value="http://127.0.0.1:1234/v1">LM Studio</option>
+            <option value="http://127.0.0.1:8080/v1">llama.cpp</option>
+            <option value="http://127.0.0.1:5001/v1">KoboldCpp</option>
+            <option value="http://127.0.0.1:1337/v1">Jan</option>
+            <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+            <option value="">Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label for="customUrl">Alamat</label>
+          <input id="customUrl" type="url" autocomplete="off" placeholder="http://127.0.0.1:11434/v1">
+        </div>
+      </div>
+      <div class="two">
+        <div>
+          <label for="customModel">Model</label>
+          <input id="customModel" type="text" autocomplete="off" list="customModels" placeholder="nama model">
+          <datalist id="customModels"></datalist>
+        </div>
+        <div>
+          <label for="customKey">API key</label>
+          <input id="customKey" type="password" autocomplete="off" placeholder="kosongkan kalau lokal">
+        </div>
+      </div>
+      <div class="inline"><button type="button" id="checkCustom">Cek koneksi</button><span class="hint" id="customState" role="status"></span></div>
+      </div>
+    </details>
+
+    <details class="card" data-engine="plamo">
+      <summary><h2>PLaMo lokal</h2></summary>
+      <div class="body">
+      <p class="hint" style="margin:0">PLaMo 3 Translate 0.8B dari Preferred Networks, jalan di CPU komputer sendiri: gratis, tanpa key, tanpa internet saat menerjemahkan. Modelnya diunduh sekali, sekitar 600 MB. Lisensi PLaMo Community: gratis untuk pemakaian pribadi.</p>
+      <div class="service" data-service="plamo"></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><h2>Server</h2></summary>
+      <div class="body">
+      <div>
+        <label for="serverUrl">Alamat server</label>
+        <input id="serverUrl" type="url" autocomplete="off" placeholder="http://127.0.0.1:5566">
+        <p class="hint">Server Python yang mendeteksi balon, membaca teks Jepang, menghapus teks asli, lalu menerjemahkan. Biarkan default kecuali port-nya diganti.</p>
+      </div>
+      <div class="service" data-service="server"></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><h2>Font</h2></summary>
+      <div class="body">
+      <div>
+        <label for="fontFile">Font terjemahan</label>
+        <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2">
+        <p class="hint" id="fontState"></p>
+      </div>
+      <button type="button" id="fontRemove" style="justify-self:start" hidden>Kembali ke font bawaan</button>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><h2>Penyimpanan</h2></summary>
+      <div class="body">
+      <div class="inline"><button type="button" id="modelButton"></button><span class="hint" id="modelState" role="status"></span></div>
+      <div class="inline"><button type="button" id="cacheClear">Hapus halaman tersimpan</button><span class="hint" id="cacheState" role="status"></span></div>
+      <p class="hint" style="margin:0">Halaman yang pernah diterjemahkan disimpan, jadi membukanya lagi tidak perlu diproses ulang. Yang paling lama tidak dibuka dibuang setelah 400 halaman, kecuali yang kamu edit.</p>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><h2>Cadangan</h2></summary>
+      <div class="body">
+      <div class="inline"><button type="button" id="backupSave">Simpan cadangan</button><button type="button" id="backupLoad">Pulihkan dari file</button></div>
+      <input type="file" id="backupFile" accept=".jsonl" aria-label="File cadangan" hidden>
+      <p class="hint" id="backupState" role="status" style="margin:0"></p>
+      <p class="hint" style="margin:0">Berisi pengaturan, glosarium, halaman yang kamu edit, dan <b>API key</b>, jadi jangan dibagikan. Memulihkan akan mengganti pengaturan yang sekarang, tapi halaman yang sudah kamu edit di sini tidak ditimpa. Simpan cadangan sebelum memindahkan folder extension.</p>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button class="primary" id="save">Simpan</button>
+      <span id="saved" role="status"></span>
+    </div>
+  </main>
+  <script src="keys.js"></script>
+  <script src="service.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

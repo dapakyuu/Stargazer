@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Stargazer</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="panel-frame.js"></script>
+  <style>
+    body { width: 300px; padding: 14px; display: grid; gap: 12px; }
+    .framed body { width: auto; }
+    .framed .brand { display: none; } /* namanya sudah ada di bilah panel */
+    header { display: flex; align-items: center; justify-content: space-between; }
+    .side { display: flex; align-items: center; gap: 6px; }
+    .server { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--ok); }
+    .dot.off { background: var(--warn); }
+    .card { display: grid; gap: 12px; }
+    .size { display: flex; justify-content: space-between; }
+    .size output { font-weight: 600; color: var(--gold); }
+    .switch span small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+    #translate { width: 100%; padding: 11px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #status { min-height: 18px; margin: 0; font-size: 12px; color: var(--muted); }
+    .get { display: grid; gap: 8px; }
+    .get p { margin: 0; }
+    #engineService { margin-top: 8px; }
+    #detach { width: 28px; height: 28px; padding: 0; background: none; border-color: transparent; }
+    #detach:hover { background: var(--surface-2); }
+    .framed #detach { display: none; } /* di panel, tombolnya ada di bilah atas */
+    footer { display: flex; justify-content: space-between; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icons/logo.svg" alt=""><h1>Stargazer</h1></div>
+    <div class="side">
+      <span class="server"><span class="dot" id="dot"></span><span id="serverText">Memeriksa…</span></span>
+      <button type="button" id="detach" title="Lepas jadi panel di halaman" aria-label="Lepas jadi panel di halaman">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 3H3v10h10V9M9.5 2.5h4v4M13.5 2.5 8 8"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="card service" id="serverService" hidden></div>
+
+  <div class="card get" id="getModel" hidden>
+    <p id="getText">Stargazer butuh model untuk membaca balon dan teks dalam bahasa ini. Cukup diunduh sekali.</p>
+    <button class="primary" type="button" id="download">Unduh model</button>
+    <progress id="progress" max="1" value="0" aria-label="Kemajuan unduhan" hidden></progress>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="from">Dari</label>
+        <select id="from">
+          <option value="ja">Jepang</option>
+          <option value="ko">Korea</option>
+          <option value="zh">China</option>
+        </select>
+      </div>
+      <div>
+        <label for="to">Ke</label>
+        <select id="to">
+          <option value="id">Indonesia</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <label for="engine">Penerjemah</label>
+      <select id="engine">
+        <option value="deepl">DeepL</option>
+        <option value="gemini">Gemini</option>
+        <option value="siliconflow">SiliconFlow</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="plamo">PLaMo lokal (CPU)</option>
+        <option value="custom">Server AI (Ollama, LM Studio, lainnya)</option>
+        <option value="claude">Claude (paket sendiri)</option>
+        <option value="google">Google Translate</option>
+      </select>
+      <p class="hint" id="engineHint"></p>
+      <div class="keywarn" id="keyWarn" role="status" hidden></div>
+      <div class="service" id="engineService" hidden></div>
+    </div>
+
+    <div>
+      <div class="size"><label for="fontSize">Ukuran teks</label><output id="fontSizeOut"></output></div>
+      <input type="range" id="fontSize" min="10" max="36" step="1">
+    </div>
+
+    <label class="switch"><span>Otomatis di <span id="host">situs ini</span><small id="autoNote"></small></span><input type="checkbox" id="auto"></label>
+
+    <label class="switch" id="adultBox" hidden><span>Manga dewasa<small id="adultNote"></small></span><input type="checkbox" id="adult"></label>
+
+    <div id="nhModeBox" hidden>
+      <label>Mode baca</label>
+      <div class="seg" role="group">
+        <button type="button" data-mode="vertical">Vertikal</button>
+        <button type="button" data-mode="page">Per halaman</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="card" id="seriesBox" hidden>
+    <summary>Glosarium dan karakter</summary>
+    <div class="body">
+      <div>
+        <label for="seriesTitle">Judul seri</label>
+        <input id="seriesTitle" type="text" autocomplete="off">
+      </div>
+      <div>
+        <label for="glossary">Nama dan istilah</label>
+        <textarea id="glossary" rows="4" placeholder="Satu per baris: 魔王 = Raja Iblis"></textarea>
+        <p class="hint">Dipakai di semua chapter seri ini.</p>
+      </div>
+      <div>
+        <label for="cast">Karakter</label>
+        <textarea id="cast" rows="5" placeholder="健太 = Kenta | laki-laki | santai, kakaknya Yuki"></textarea>
+        <p class="hint">Terisi sendiri saat memakai penerjemah AI (Claude, Gemini, dan sejenisnya). Baris yang kamu ubah atau hapus tidak akan diganti lagi.</p>
+      </div>
+    </div>
+  </details>
+
+  <button class="primary" id="translate">Terjemahkan halaman ini</button>
+
+  <div class="row">
+    <button id="toggle">Sembunyikan</button>
+    <button id="clear">Hapus</button>
+  </div>
+
+  <p id="status" role="status"></p>
+
+  <footer>
+    <span class="hint" style="margin:0">Klik terjemahan untuk lihat aslinya.</span>
+    <a href="options.html" id="openOptions">Pengaturan</a>
+  </footer>
+
+  <script src="keys.js"></script>
+  <script src="service.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

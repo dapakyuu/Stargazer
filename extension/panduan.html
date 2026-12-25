@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Cara mendapatkan API key</title>
+  <link rel="stylesheet" href="ui.css">
+  <script src="panel-frame.js"></script>
+  <style>
+    main { max-width: 520px; margin: 40px auto; padding: 0 20px 40px; display: grid; gap: 16px; }
+    .compact:not(.framed) body { min-width: 340px; }
+    .compact main { margin: 0; padding: 14px; gap: 12px; }
+    section { display: grid; gap: 12px; }
+    ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+    .hint { margin: 0; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .button { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); font-weight: 600; text-decoration: none; }
+    .button:hover { border-color: var(--muted); }
+    .button.primary { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+    .button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><a href="options.html" id="back">Kembali</a><h1>Cara mendapatkan API key</h1></div>
+    <div>
+      <label for="provider">Penyedia</label>
+      <select id="provider">
+        <option value="deepl">DeepL (gratis 500.000 karakter per bulan)</option>
+        <option value="gemini">Gemini (ada paket gratis)</option>
+        <option value="siliconflow">SiliconFlow (sebagian model gratis)</option>
+        <option value="deepseek">DeepSeek (berbayar, murah)</option>
+        <option value="openrouter">OpenRouter (ada model gratis)</option>
+      </select>
+    </div>
+
+    <section class="card" data-id="deepl">
+      <ol>
+        <li>Buka situsnya, lalu pilih paket <b>API Free</b>. Paket "Translator" adalah produk lain dan tidak memberi API key.</li>
+        <li>Daftar dengan akun baru. Akun DeepL Translator yang sudah ada tidak bisa dipakai untuk API.</li>
+        <li>Setelah masuk, buka <a href="https://www.deepl.com/your-account/keys" target="_blank" rel="noreferrer">halaman API Keys</a> dan salin key-nya. Key gratis berakhiran <b>:fx</b>.</li>
+      </ol>
+      <p class="hint">Menurut DeepL, daftar gratis tidak butuh kartu kredit. Kalau jatah bulanan habis, Stargazer pindah ke penerjemah lain.</p>
+      <div class="row"><a class="button primary" href="https://www.deepl.com/pro-api#api-pricing" target="_blank" rel="noreferrer">Buka DeepL</a><a class="button" href="options.html#deepl">Pasang key</a></div>
+    </section>
+
+    <section class="card" data-id="gemini">
+      <ol>
+        <li>Buka halaman API Keys di Google AI Studio dan masuk dengan akun Google. Setujui ketentuannya kalau diminta.</li>
+        <li>Akun baru biasanya langsung dibuatkan satu key. Kalau belum ada, klik <b>Create API key</b>.</li>
+        <li>Salin key-nya.</li>
+      </ol>
+      <p class="hint">Tidak perlu memasang penagihan untuk paket gratis. Di paket gratis, teks yang dikirim boleh dipakai Google untuk memperbaiki produknya. Kalau tertulis "Free tier unavailable", akun atau proyek itu tidak mendapat paket gratis; pakai penyedia lain.</p>
+      <div class="row"><a class="button primary" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Buka AI Studio</a><a class="button" href="options.html#gemini">Pasang key</a></div>
+    </section>
+
+    <section class="card" data-id="siliconflow">
+      <ol>
+        <li>Buat akun di <b>siliconflow.com</b> (internasional).</li>
+        <li>Buka halaman <a href="https://cloud.siliconflow.com/account/ak" target="_blank" rel="noreferrer">API Keys</a>, klik <b>Create API Key</b>, lalu salin key-nya.</li>
+        <li>Cek harga model di halaman <a href="https://cloud.siliconflow.com/models" target="_blank" rel="noreferrer">Models</a>, lalu salin nama model yang kamu pilih.</li>
+        <li>Di Pengaturan, isi key dan modelnya, dan pastikan <b>Situs akun</b> sesuai tempat kamu mendaftar.</li>
+      </ol>
+      <p class="hint">Model gratis terutama ada di siliconflow.cn, yang pendaftarannya butuh nomor HP China. Key dari satu situs tidak berlaku di situs lainnya.</p>
+      <div class="row"><a class="button primary" href="https://cloud.siliconflow.com/" target="_blank" rel="noreferrer">Buka SiliconFlow</a><a class="button" href="options.html#siliconflow">Pasang key</a></div>
+    </section>
+
+    <section class="card" data-id="deepseek">
+      <ol>
+        <li>Buat akun di DeepSeek Platform. Ini terpisah dari aplikasi chat-nya.</li>
+        <li>Isi saldo di menu <b>Top up</b>. API-nya tidak gratis; tanpa saldo, terjemahan ditolak.</li>
+        <li>Buka menu <b>API keys</b>, buat key baru, lalu langsung salin.</li>
+      </ol>
+      <p class="hint">Biayanya dihitung per token dari saldo. Harga terbaru ada di <a href="https://api-docs.deepseek.com/quick_start/pricing" target="_blank" rel="noreferrer">halaman harga DeepSeek</a>.</p>
+      <div class="row"><a class="button primary" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">Buka DeepSeek</a><a class="button" href="options.html#deepseek">Pasang key</a></div>
+    </section>
+
+    <section class="card" data-id="openrouter">
+      <ol>
+        <li>Buat akun di OpenRouter, buka halaman Keys, buat key baru, lalu langsung salin.</li>
+        <li>Pilih model di halaman <a href="https://openrouter.ai/models?q=free" target="_blank" rel="noreferrer">Models</a>. Yang gratis namanya berakhiran <b>:free</b>.</li>
+        <li>Di Pengaturan, buka kartu <b>Server AI</b>, pilih aplikasi <b>OpenRouter</b>, lalu isi nama model dan key.</li>
+      </ol>
+      <p class="hint">Model gratis dibatasi 50 permintaan per hari, atau 1.000 kalau pernah membeli minimal 10 kredit. Satu halaman manga biasanya satu permintaan.</p>
+      <div class="row"><a class="button primary" href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Buka OpenRouter</a><a class="button" href="options.html#openrouter">Pasang key</a></div>
+    </section>
+
+    <p class="hint">API key itu seperti kata sandi: jangan dibagikan. Stargazer menyimpannya hanya di browser ini.</p>
+  </main>
+  <script src="panduan.js"></script>
+</body>
+</html>
