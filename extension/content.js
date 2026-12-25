@@ -168,6 +168,35 @@
     separate(bubbles, layer.getBoundingClientRect());
   }
 
+  // Menjalankan fn selagi layer punya ukuran dan teksnya pas, walau terjemahan disembunyikan
+  // atau gambarnya sedang tidak tampil (mode per halaman nhentai).
+  function withLayout(img, job, fn) {
+    const { layer } = job;
+    if (!layer.isConnected) throw new Error("Terjemahannya sudah dihapus dari halaman.");
+    const off = layer.classList.contains("off");
+    const away = !img.getBoundingClientRect().width;
+    layer.classList.remove("off");
+    if (away) {
+      const shown = [...jobs.keys()].find((i) => i.parentElement === img.parentElement && i.getBoundingClientRect().width);
+      const width = layer._w || Math.min(img.naturalWidth, shown?.getBoundingClientRect().width || document.documentElement.clientWidth);
+      layer.style.display = "";
+      layer.style.visibility = "hidden";
+      layer.style.width = `${width}px`;
+      layer.style.height = `${(width * img.naturalHeight) / img.naturalWidth}px`;
+    }
+    try {
+      fitAll(layer);
+      return fn();
+    } finally {
+      layer.classList.toggle("off", off);
+      if (away) {
+        layer.style.display = "none";
+        layer.style.visibility = "";
+        layer._w = 0; // dipaskan ulang saat tampil
+      }
+    }
+  }
+
   // Terjemahan tidak boleh saling menumpuk: yang bersinggungan dikecilkan sedikit demi sedikit (paling kecil 60%
   // dari ukuran pilihan) sambil digeser menjauh, tetap di dalam gambar.
   const GAP = 6; // px, termasuk alas dan garis tepi huruf
@@ -307,11 +336,19 @@
   }
 
   // Cadangan bila gambar tidak bisa di-fetch: screenshot tab lalu crop area gambar.
-  async function captureCrop(img) {
+  // Satu per satu, karena halamannya digulir dan overlay-nya disembunyikan selama memotret.
+  let shooting = Promise.resolve();
+  function captureCrop(img) {
+    const shot = shooting.then(() => cropNow(img));
+    shooting = shot.catch(() => {});
+    return shot;
+  }
+  async function cropNow(img) {
     if (window.top !== window) throw new Error("Gambar ini tidak bisa diambil (ada di dalam iframe).");
     img.scrollIntoView({ block: "center" });
     await new Promise((r) => setTimeout(r, 400));
     const r = img.getBoundingClientRect();
+    if (!r.width || !r.height) throw new Error("Gambar tidak bisa diambil karena sedang tidak tampil.");
     if (r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth) {
       throw new Error("Gambar tidak bisa diambil dan terlalu besar untuk di-screenshot.");
     }
@@ -932,11 +969,25 @@
 
   // Dipakai editor.js dan panel.js (content script yang sama, file terpisah).
   window.__stargazer = {
-    ask, render, getRoot, placeBox, setBadge, seriesInfo, dataUrlToBytes,
+    ask, render, getRoot, withLayout, placeBox, setBadge, seriesInfo, dataUrlToBytes,
     retry: (img, job) => enqueue(img, job.lang, true),
     setEditor: (e) => (editor = e),
     setPanel: (p) => (panel = p),
   };
+
+  // ---------- Unduh semua (ZIP) ----------
+  let zipping = false;
+  async function downloadAll(list) {
+    const tell = (zip) => chrome.runtime.sendMessage({ type: "zipProgress", ...zip }).catch(() => {}); // popup boleh sudah ditutup
+    zipping = true;
+    try {
+      tell({ finished: true, ...(await editor.exportZip(list, tell)) });
+    } catch (e) {
+      tell({ finished: true, error: e.message });
+    } finally {
+      zipping = false;
+    }
+  }
 
   // ---------- Pesan dari popup / menu ----------
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -958,6 +1009,21 @@
         if (!hidden) fitAll(job.layer); // saat tersembunyi ukurannya 0, jadi fit ulang
       }
       sendResponse({ hidden });
+    } else if (msg.type === "downloadAll") {
+      const list = [...jobs]
+        // stripEl: gambar pembaca asli nhentai masih ada di baliknya, jangan ikut dua kali.
+        .filter(([img, job]) => job.status === "done" && job.result && job.src === srcOf(img) && (!stripEl || img.parentElement === stripEl))
+        .sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      const pending = [...jobs.values()].filter((job) => job.status === "pending").length;
+      const answer = { total: list.length, pending };
+      if (!list.length) {
+        // Semua frame ditanya dan jawaban pertama yang dipakai: beri kesempatan pada iframe yang berisi gambarnya.
+        if (window.top !== window) return false;
+        setTimeout(() => sendResponse(answer), 400);
+        return true;
+      }
+      sendResponse(answer);
+      if (!zipping) downloadAll(list);
     } else if (msg.type === "clear") {
       clearAll();
       sendResponse({ cleared: true });

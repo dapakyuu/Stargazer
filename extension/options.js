@@ -203,7 +203,7 @@ $("#cacheClear").addEventListener("click", async () => {
 showCache();
 
 // ---------- Cadangan ----------
-const BACKUP_KEYS = [...Object.keys(FIELDS).map(storageKey), "fontSize", "autoSites", "nhMode", "customFont", "series"];
+const BACKUP_KEYS = [...Object.keys(FIELDS).map(storageKey), "localModel", "fontSize", "autoSites", "nhMode", "customFont", "series"];
 const backupSay = (text) => ($("#backupState").textContent = text);
 
 // Isi file: baris pertama pengaturan, lalu satu halaman editan per baris. Gambarnya besar, jadi halaman

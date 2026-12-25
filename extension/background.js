@@ -242,7 +242,7 @@ async function withSettings(op, msg) {
 
 const modelOp = async (op) => engine(op, { from: (await getSettings()).sourceLang });
 
-// ---------- Penghubung ke komputer (helper/helper.ps1): menyalakan PLaMo, Claude, dan server Python ----------
+// ---------- Penghubung ke komputer (helper/helper.ps1): menyalakan model lokal, Claude, dan server Python ----------
 // Selama ada layanan yang jalan, sambungannya dibiarkan terbuka; layanan ikut mati saat browser ditutup.
 let helperPort = null;
 let helperId = 0;
@@ -272,21 +272,24 @@ function onlyOwnPage(sender) {
   if (!sender.url?.startsWith(chrome.runtime.getURL(""))) throw new Error("ditolak");
 }
 
-async function helper({ cmd, name }, sender) {
+async function helper({ cmd, name, model, version }, sender) {
   onlyOwnPage(sender);
   helperPort ??= helperOpen();
   const id = ++helperId;
   const res = await new Promise((done) => {
     helperWaits.set(id, done);
-    helperPort.postMessage({ id, cmd, name });
+    helperPort.postMessage({ id, cmd, name, model });
   });
   if (res.ok) helperOwn[res.result.own ? "add" : "delete"](name);
   clearTimeout(helperRest);
-  helperRest = setTimeout(() => {
+  const rest = () => {
     if (helperOwn.size || helperWaits.size) return;
     helperPort?.disconnect(); // onDisconnect tidak dipanggil untuk sisi yang memutus
     helperPort = null;
-  }, 20_000);
+  };
+  // Penghubung versi lama langsung dilepas, supaya yang baru dipasang terpakai di panggilan berikutnya.
+  if (res.ok && res.result.version !== version) rest();
+  else helperRest = setTimeout(rest, 20_000);
   return res;
 }
 

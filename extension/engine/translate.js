@@ -18,6 +18,7 @@ export const DEFAULTS = {
   customKey: "",
   customModel: "",
   claudeModel: "haiku",
+  localModel: "plamo-0.8b", // salah satu LOCAL_MODELS di service.js
   adultEngine: "deepl",
   vision: false,
 };
@@ -385,6 +386,10 @@ async function plamo(texts, lang, s, ctx) {
       const data = await httpJson(`${PLAMO_URL}/v1/completions`, {
         prompt, temperature: 0, max_tokens: 256, stop: [TAG, "<|plamo:bos|>"],
       });
+      // Nama yang dipasang helper.ps1. Server yang dijalankan sendiri memakai nama lain dan dibiarkan.
+      if (data.model !== s.localModel && /^plamo-[\d.]+b$/.test(data.model)) {
+        throw new Error("yang jalan bukan model pilihanmu, klik Ganti di panel Stargazer");
+      }
       out.push((data.choices?.[0]?.text || "").trim());
     } catch (e) {
       if (e.network) throw new Error("belum jalan, klik Jalankan di panel Stargazer");

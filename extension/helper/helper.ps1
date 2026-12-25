@@ -1,14 +1,14 @@
 # Penghubung Stargazer: dijalankan Chrome atau Firefox (native messaging) supaya tombol di extension bisa menyalakan
-# PLaMo, Claude, dan server Python tanpa membuka file apa pun. Hanya ID extension yang terdaftar yang bisa memakainya.
+# model lokal, Claude, dan server Python tanpa membuka file apa pun. Hanya ID extension yang terdaftar yang bisa memakainya.
 #   tanpa opsi      : dijalankan browser; pesan JSON lewat stdin/stdout
-#   -Run <nama>     : dijalankan penghubung sendiri; menyiapkan lalu menjalankan satu layanan
+#   -Run <nama>     : dijalankan penghubung sendiri; menyiapkan lalu menjalankan satu layanan (-Use = model lokalnya)
 #   -Install <id>   : mendaftarkan penghubung untuk extension dengan ID itu
 # Berkas ini sengaja hanya berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8 tanpa BOM.
-param([string]$Data = $PSScriptRoot, [string]$Run, [string]$Install)
+param([string]$Data = $PSScriptRoot, [string]$Run, [string]$Use, [string]$Install)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$VERSION = 1 # samakan dengan HELPER_VERSION di service.js
+$VERSION = 2 # samakan dengan HELPER_VERSION di service.js
 $HOST_NAME = 'com.stargazer.helper'
 $PORTS = @{ server = 5566; plamo = 5567; claude = 5568 }
 $SHELL = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -19,16 +19,24 @@ $Python = Join-Path $Data 'python\tools\python.exe'
 $Venv = Join-Path $Data '.venv\Scripts\python.exe'
 $VenvDone = Join-Path $Data '.venv\installed.ok'
 $Llama = Join-Path $Data 'plamo\llama-b13171'
-$Model = Join-Path $Data 'plamo\plamo-3-translate-0.8b-Q4_K_M.gguf'
 
 $FILES = @{
   python = @{ label = 'Python'; size = 14515433; sha = '0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8'
     url = 'https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg' }
   llama = @{ label = 'llama.cpp'; size = 25741203; sha = '5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef'
     url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-x64.zip' }
-  model = @{ label = 'model PLaMo'; size = 573126848; sha = '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6'
-    url = 'https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/plamo-3-translate-0.8b-Q4_K_M.gguf' }
 }
+# Model lokal. Namanya sama dengan LOCAL_MODELS di service.js.
+$HF = 'https://huggingface.co'
+$MODELS = @{
+  'plamo-0.8b' = @{ label = 'PLaMo 0.8B'; size = 573126848; sha = '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6'
+    url = "$HF/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/plamo-3-translate-0.8b-Q4_K_M.gguf" }
+  'plamo-2b' = @{ label = 'PLaMo 2B'; size = 1807203040; sha = '1ffd9073afcc70e35ccc942428aa2b73d7aa2b9ea779bf504b775369e0276c13'
+    url = "$HF/pfnet/plamo-3-translate-2b-GGUF/resolve/main/plamo-3-translate-2b-Q4_K_M.gguf" }
+  'plamo-8b' = @{ label = 'PLaMo 8B'; size = 5280445728; sha = '94e5d3f91b421f7c8900ddaac27b11a19f7441426c954bbb25a2fd60a1640187'
+    url = "$HF/pfnet/plamo-3-translate-8b-GGUF/resolve/main/plamo-3-translate-8b-Q4_K_M.gguf" }
+}
+function Get-ModelPath($use) { Join-Path $Data "plamo\$(Split-Path $MODELS[$use].url -Leaf)" }
 
 function Write-Text($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false)) }
 
@@ -74,6 +82,7 @@ if ($Install) {
 [void](New-Item -ItemType Directory -Force $Logs)
 $stateOf = { param($name) Join-Path $Logs "$name.state" }
 $pidOf = { param($name) Join-Path $Logs "$name.pid" }
+$useOf = { param($name) Join-Path $Logs "$name.model" }
 
 # ---------- Satu layanan: siapkan, lalu jalankan ----------
 if ($Run) {
@@ -106,8 +115,8 @@ if ($Run) {
     }
   }
 
-  function Get-File($name, $to) {
-    $f = $FILES[$name]; $part = "$to.part"; $text = "Mengunduh $($f.label)"
+  function Get-File($f, $to) {
+    $part = "$to.part"; $text = "Mengunduh $($f.label)"
     [void](New-Item -ItemType Directory -Force (Split-Path $to))
     Set-State 'busy' $text 0
     $have = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
@@ -139,7 +148,7 @@ if ($Run) {
   function Get-Python {
     if (-not (Test-Path -LiteralPath $Python)) {
       $zip = Join-Path $Data 'python.zip'
-      Get-File 'python' $zip
+      Get-File $FILES.python $zip
       Expand-To $zip (Join-Path $Data 'python')
     }
     $Python
@@ -154,15 +163,17 @@ if ($Run) {
       $exe = Join-Path $Llama 'llama-server.exe'
       if (-not (Test-Path -LiteralPath $exe)) {
         $zip = Join-Path $Data 'plamo\llama.zip'
-        Get-File 'llama' $zip
+        Get-File $FILES.llama $zip
         if (Test-Path -LiteralPath $Llama) { Remove-Item -LiteralPath $Llama -Recurse -Force } # sisa pemasangan yang tidak lengkap
         Expand-To $zip $Llama
       }
-      if (-not (Test-Path -LiteralPath $Model)) { Get-File 'model' $Model }
-      Set-State 'busy' 'Memuat model PLaMo'
-      $p = Start-Logged $exe @('-m', $Model, '--host', '127.0.0.1', '--port', $PORTS.plamo, '-c', '4096', '-np', '1', '--swa-full')
+      $file = Get-ModelPath $Use; $label = $MODELS[$Use].label
+      if (-not (Test-Path -LiteralPath $file)) { Get-File $MODELS[$Use] $file }
+      Set-State 'busy' "Memuat $label"
+      # Alias dipakai extension untuk memastikan model yang menjawab memang yang dipilih.
+      $p = Start-Logged $exe @('-m', $file, '--alias', $Use, '--host', '127.0.0.1', '--port', $PORTS.plamo, '-c', '4096', '-np', '1', '--swa-full')
       $p.WaitForExit()
-      throw 'PLaMo berhenti sendiri.'
+      throw "$label berhenti sendiri. Mungkin memori komputernya tidak cukup, coba model yang lebih kecil."
     }
     if ($Run -eq 'claude') {
       $py = if (Test-Path -LiteralPath $Venv) { $Venv } else { Get-Python }
@@ -219,13 +230,23 @@ function Get-Worker($name) {
 function Stop-One($name) {
   $p = Get-Worker $name
   if ($p) { Start-Process taskkill.exe -ArgumentList "/PID $($p.Id) /T /F" -WindowStyle Hidden -Wait }
-  foreach ($f in (& $pidOf $name), (& $stateOf $name)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f } }
+  foreach ($f in (& $pidOf $name), (& $stateOf $name), (& $useOf $name)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f } }
 }
-function Start-One($name) {
-  if ((Get-Worker $name) -or (Test-Listening $name)) { return }
+# Model lokal yang sedang dipakai layanan ini; kosong kalau tidak jalan atau dijalankan dari luar.
+function Get-Used($name) {
+  $file = & $useOf $name
+  if ((Get-Worker $name) -and (Test-Path -LiteralPath $file)) { [IO.File]::ReadAllText($file) } else { '' }
+}
+function Start-One($name, $use) {
+  if (Get-Worker $name) {
+    if ((Get-Used $name) -eq $use) { return }
+    Stop-One $name # ganti model
+  }
+  if (Test-Listening $name) { return }
   Write-Text (& $stateOf $name) 'busy||Menyiapkan'
-  $line = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Data `"$Data`" -Run $name"
+  $line = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Data `"$Data`" -Run $name$(if ($use) { " -Use $use" })"
   $p = Start-Process $SHELL -ArgumentList $line -WindowStyle Hidden -PassThru
+  Write-Text (& $useOf $name) $use
   Write-Text (& $pidOf $name) "$($p.Id) $($p.StartTime.Ticks)"
   $started[$name] = $true
 }
@@ -239,14 +260,14 @@ function Test-Ready($name) {
     $true
   } catch { $_.Exception.InnerException -is [Net.WebException] -and $_.Exception.InnerException.Status -eq 'Timeout' } # sibuk menerjemahkan
 }
-function Get-Status($name) {
+function Get-Status($name, $use) {
   $worker = [bool](Get-Worker $name)
   $installed = switch ($name) {
-    'plamo' { (Test-Path -LiteralPath $Model) -and (Test-Path -LiteralPath $Llama) }
+    'plamo' { (Test-Path -LiteralPath (Get-ModelPath $use)) -and (Test-Path -LiteralPath $Llama) }
     'server' { Test-Path -LiteralPath $VenvDone }
     default { $true }
   }
-  $s = @{ version = $VERSION; state = 'off'; text = ''; progress = $null; own = $worker; installed = $installed }
+  $s = @{ version = $VERSION; state = 'off'; text = ''; progress = $null; own = $worker; installed = $installed; model = (Get-Used $name) }
   if (Test-Ready $name) { $s.state = 'on'; return $s }
   $file = & $stateOf $name
   $kind, $progress, $text = '', '', ''
@@ -258,6 +279,7 @@ function Get-Status($name) {
     if ($progress) { $s.progress = [double]::Parse($progress, [Globalization.CultureInfo]::InvariantCulture) }
   } elseif ($kind -eq 'error') {
     $s.state = 'error'; $s.text = "$text"
+    if (Test-Path -LiteralPath (& $useOf $name)) { $s.model = [IO.File]::ReadAllText((& $useOf $name)) } # model yang gagal
   }
   $s
 }
@@ -274,8 +296,10 @@ try {
     try {
       $name = "$($msg.name)"
       if (-not $PORTS.ContainsKey($name)) { throw 'layanan tidak dikenal' }
-      if ($msg.cmd -eq 'start') { Start-One $name } elseif ($msg.cmd -eq 'stop') { Stop-One $name }
-      Send-Reply @{ id = $msg.id; ok = $true; result = (Get-Status $name) }
+      $use = if ($name -eq 'plamo') { "$($msg.model)" } else { '' }
+      if ($name -eq 'plamo' -and -not $MODELS.ContainsKey($use)) { throw 'model tidak dikenal' }
+      if ($msg.cmd -eq 'start') { Start-One $name $use } elseif ($msg.cmd -eq 'stop') { Stop-One $name }
+      Send-Reply @{ id = $msg.id; ok = $true; result = (Get-Status $name $use) }
     } catch {
       Send-Reply @{ id = $msg.id; ok = $false; error = $_.Exception.Message }
     }

@@ -95,6 +95,33 @@ $("#clear").addEventListener("click", async () => {
   if (await send({ type: "clear" })) statusEl.textContent = "Terjemahan dihapus dari halaman.";
 });
 
+// ---------- Unduh semua (ZIP) ----------
+let zipTab = null; // tab yang ZIP-nya sedang disusun
+$("#zip").addEventListener("click", async () => {
+  zipTab = (await activeTab()).id; // sebelum meminta: gambar yang sedikit bisa selesai lebih dulu
+  $("#zip").disabled = true;
+  const res = await send({ type: "downloadAll" });
+  if (!res?.total) {
+    zipTab = null;
+    $("#zip").disabled = false;
+    if (res) statusEl.textContent = "Belum ada gambar yang selesai diterjemahkan di halaman ini.";
+    return;
+  }
+  if (zipTab === null) return; // sudah selesai
+  statusEl.textContent = `Menyusun ZIP dari ${res.total} gambar…${res.pending ? ` ${res.pending} gambar belum selesai diterjemahkan, jadi tidak ikut.` : ""}`;
+});
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg.type !== "zipProgress" || sender.tab?.id !== zipTab) return;
+  if (!msg.finished) {
+    statusEl.textContent = `Menyusun ZIP: ${msg.done} dari ${msg.total} gambar.`;
+    return;
+  }
+  zipTab = null;
+  $("#zip").disabled = false;
+  if (msg.error) statusEl.textContent = `ZIP gagal dibuat. ${msg.error}`;
+  else statusEl.textContent = `ZIP berisi ${msg.saved} gambar diunduh.${msg.failed ? ` ${msg.failed} gambar gagal diambil.` : ""}`;
+});
+
 // ---------- Kesiapan mesin ----------
 function showState(ok, text) {
   $("#dot").className = "dot " + (ok ? "on" : "off");

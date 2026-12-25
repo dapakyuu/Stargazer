@@ -98,7 +98,7 @@ async function serverAnalyze(settings, blob, onPart) {
 }
 
 // ---------- Terjemahan satu halaman ----------
-const MODEL_OF = { gemini: "geminiModel", siliconflow: "siliconflowModel", deepseek: "deepseekModel", custom: "customModel", claude: "claudeModel" };
+const MODEL_OF = { gemini: "geminiModel", siliconflow: "siliconflowModel", deepseek: "deepseekModel", custom: "customModel", claude: "claudeModel", plamo: "localModel" };
 
 // Terjemahan tersimpan berlaku selama mesin, model, bahasa, dan istilah glosarium di halaman itu sama.
 function translationKey(regions, lang, s, ctx) {

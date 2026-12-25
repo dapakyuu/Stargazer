@@ -422,23 +422,25 @@
     return lines;
   }
 
-  async function exportJpg(img, job) {
-    sg.setBadge(job, "Stargazer: menyimpan gambar…");
+  // Gambar asli, tambalan, lalu teksnya, digambar seukuran aslinya.
+  async function drawPage(img, job) {
     const { layer } = job;
-    const off = layer.classList.contains("off");
-    try {
-      const page = await toBitmap(await sg.ask("image", img, {}));
-      const canvas = document.createElement("canvas");
-      canvas.width = page.width;
-      canvas.height = page.height;
-      const g = canvas.getContext("2d");
-      g.fillStyle = "#fff";
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(page, 0, 0);
-      for (const p of job.result.patches) {
-        g.drawImage(await toBitmap(p.src), p.x * canvas.width, p.y * canvas.height, p.w * canvas.width, p.h * canvas.height);
-      }
-      layer.classList.remove("off");
+    if (!layer.isConnected) throw new Error("Terjemahannya sudah dihapus dari halaman.");
+    const page = await toBitmap(await sg.ask("image", img, {}));
+    const patches = await Promise.all(job.result.patches.map(async (p) => ({ ...p, bitmap: await toBitmap(p.src) })));
+    const canvas = document.createElement("canvas");
+    canvas.width = page.width;
+    canvas.height = page.height;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(page, 0, 0);
+    page.close();
+    for (const p of patches) {
+      g.drawImage(p.bitmap, p.x * canvas.width, p.y * canvas.height, p.w * canvas.width, p.h * canvas.height);
+      p.bitmap.close();
+    }
+    sg.withLayout(img, job, () => {
       const box = layer.getBoundingClientRect();
       const k = canvas.width / box.width;
       g.textAlign = "center";
@@ -470,18 +472,100 @@
           g.fillText(l.text.trim(), x, y);
         }
       }
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
-      const name = `${sg.seriesInfo().title || "stargazer"} ${img.dataset.sgPage || [...document.images].indexOf(img) + 1}`;
-      const a = el("a", { href: URL.createObjectURL(blob), download: `${name.replace(/[\\/:*?"<>|]+/g, " ").trim()}.jpg` });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    });
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    if (!blob) throw new Error("Gambar terlalu besar untuk disimpan.");
+    return blob;
+  }
+
+  function save(blob, name) {
+    const a = el("a", { href: URL.createObjectURL(blob), download: name.replace(/[\\/:*?"<>|]+/g, " ").trim() });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  }
+
+  async function exportJpg(img, job) {
+    sg.setBadge(job, "Stargazer: menyimpan gambar…");
+    try {
+      const blob = await drawPage(img, job);
+      save(blob, `${sg.seriesInfo().title || "stargazer"} ${img.dataset.sgPage || [...document.images].indexOf(img) + 1}.jpg`);
       sg.setBadge(job, "");
     } catch (e) {
       sg.setBadge(job, `Stargazer: gambar tidak tersimpan. ${e.message}`, true);
-    } finally {
-      layer.classList.toggle("off", off);
     }
   }
 
-  sg.setEditor({ open, close, exportJpg, active: () => !!ed });
+  // ---------- Unduh semua (ZIP) ----------
+  const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n;
+  });
+  function crc32(bytes) {
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  // ZIP tanpa kompresi, karena JPG sudah terkompresi. files = [{ name (ASCII), blob }]
+  async function zip(files) {
+    const now = new Date();
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const record = (fields) => {
+      const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
+      let at = 0;
+      for (const [size, value] of fields) {
+        if (size === 4) v.setUint32(at, value, true);
+        else v.setUint16(at, value, true);
+        at += size;
+      }
+      return v.buffer;
+    };
+    const body = [];
+    const index = [];
+    let offset = 0;
+    let indexSize = 0;
+    for (const { name, blob } of files) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      // versi, tanda, metode 0 (disimpan apa adanya), waktu, tanggal, CRC, ukuran 2x, panjang nama, panjang tambahan
+      const common = [[2, 20], [2, 0], [2, 0], [2, time], [2, date], [4, crc32(bytes)], [4, bytes.length], [4, bytes.length], [2, name.length], [2, 0]];
+      const head = record([[4, 0x04034b50], ...common]);
+      const entry = record([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]);
+      body.push(head, name, blob);
+      index.push(entry, name);
+      offset += head.byteLength + name.length + bytes.length;
+      indexSize += entry.byteLength + name.length;
+    }
+    const end = record([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, indexSize], [4, offset], [2, 0]]);
+    return new Blob([...body, ...index, end], { type: "application/zip" });
+  }
+
+  // list = [[img, job]] sesuai urutan baca. Yang gagal dilewati dan dihitung.
+  async function exportZip(list, onProgress) {
+    const files = [];
+    let next = 0;
+    let done = 0;
+    let failed = 0;
+    const digits = Math.max(3, String(list.length).length);
+    const worker = async () => {
+      while (next < list.length) {
+        const i = next++;
+        const [img, job] = list[i];
+        try {
+          files[i] = { name: `${String(Number(img.dataset.sgPage) || i + 1).padStart(digits, "0")}.jpg`, blob: await drawPage(img, job) };
+        } catch {
+          failed++;
+        }
+        onProgress({ done: ++done, total: list.length });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    const ready = files.filter(Boolean);
+    if (!ready.length) throw new Error("Tidak ada gambar yang bisa disimpan.");
+    const chapter = location.pathname.match(/(?:^|[/_.-])(?:chapter|chap|ch|episode|ep)[-_.]?(\d+(?:[-_.]\d+)?)/i)?.[1];
+    save(await zip(ready), `${sg.seriesInfo().title || "stargazer"}${chapter ? ` chapter ${chapter}` : ""}.zip`);
+    return { saved: ready.length, failed };
+  }
+
+  sg.setEditor({ open, close, exportJpg, exportZip, active: () => !!ed });
 })();

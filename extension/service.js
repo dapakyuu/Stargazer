@@ -1,12 +1,20 @@
-// Dipakai popup.html dan options.html: tombol untuk menyalakan PLaMo, Claude, dan server Python.
+// Dipakai popup.html dan options.html: tombol untuk menyalakan model lokal, Claude, dan server Python.
 // Yang menjalankannya adalah penghubung (helper/helper.ps1), karena browser tidak mengizinkan extension membuka program.
 // Pemakaian: <div class="service" data-service="plamo"></div>, lalu showService(elemen, nama) kalau namanya berganti.
-const HELPER_VERSION = 1; // samakan dengan $VERSION di helper/helper.ps1
+const HELPER_VERSION = 2; // samakan dengan $VERSION di helper/helper.ps1
 const HELPER_FILES = ["helper.ps1", "claude_bridge.py", "stargazer_server.py", "requirements.txt"];
 const SERVICES = {
-  plamo: { name: "PLaMo", first: "Unduh dan jalankan (600 MB)" },
+  plamo: { name: "Model lokal" }, // nama dan ukurannya mengikuti model yang dipilih, lihat LOCAL_MODELS
   claude: { name: "Claude", first: "Jalankan" },
   server: { name: "Server Python", first: "Pasang dan jalankan (sekitar 2 GB)" },
+};
+
+// Kuncinya sama dengan $MODELS di helper/helper.ps1. note = perbandingan di laptop Core i5 generasi ke-8.
+const LOCAL_DEFAULT = "plamo-0.8b";
+const LOCAL_MODELS = {
+  "plamo-0.8b": { name: "PLaMo 0.8B", size: "600 MB", note: "Paling cepat, tapi sering salah kata. RAM sekitar 1 GB." },
+  "plamo-2b": { name: "PLaMo 2B", size: "1,8 GB", note: "Disarankan. Jauh lebih tepat, sekitar 4 kali lebih lama. RAM sekitar 3 GB." },
+  "plamo-8b": { name: "PLaMo 8B", size: "5,3 GB", note: "Sedikit lebih tepat dari 2B, tapi bisa lebih dari semenit per halaman. RAM sekitar 9 GB, jadi butuh komputer 16 GB." },
 };
 
 // File pemasang untuk komputer ini: isinya helper/ milik extension dan ID extension yang boleh memakainya.
@@ -37,8 +45,8 @@ async function helperInstaller() {
   return [...head, ...files].join("\n").replace(/\r?\n/g, "\r\n");
 }
 
-const callHelper = (cmd, name) =>
-  chrome.runtime.sendMessage({ type: "helper", cmd, name }).then(
+const callHelper = (cmd, name, model) =>
+  chrome.runtime.sendMessage({ type: "helper", cmd, name, model, version: HELPER_VERSION }).then(
     (r) => r || { ok: false, error: "Extension tidak menjawab. Tutup lalu buka lagi panelnya." },
     (e) => ({ ok: false, error: e.message }),
   );
@@ -54,17 +62,29 @@ async function refreshService(el, cmd = "status") {
   const name = el.dataset.service;
   const turn = (el.turn = (el.turn || 0) + 1); // jawaban lama tidak menimpa yang baru
   clearTimeout(el.timer);
-  const res = await callHelper(cmd, name);
+  let model;
+  if (name === "plamo") {
+    const { localModel } = await chrome.storage.local.get("localModel");
+    model = Object.hasOwn(LOCAL_MODELS, localModel) ? localModel : LOCAL_DEFAULT;
+  }
+  const res = await callHelper(cmd, name, model);
   if (el.turn !== turn || el.dataset.service !== name) return;
-  const wait = drawService(el, name, res);
+  const wait = drawService(el, name, res, model);
   el.dispatchEvent(new CustomEvent("state", { detail: res.result?.state }));
   el.timer = setTimeout(() => !document.hidden && refreshService(el), wait);
 }
 
 // Mengembalikan jeda sampai statusnya diperiksa lagi.
-function drawService(el, name, res) {
-  const { text, bar, button } = (el.ui ??= buildService(el));
-  const { name: title, first } = SERVICES[name];
+function drawService(el, name, res, model) {
+  const { choice, select, note, text, bar, button } = (el.ui ??= buildService(el));
+  const local = LOCAL_MODELS[model];
+  const title = local?.name || SERVICES[name].name;
+  const first = local ? `Unduh dan jalankan (${local.size})` : SERVICES[name].first;
+  choice.hidden = !local;
+  if (local) {
+    if (select.value !== model) select.value = model;
+    if (note.textContent !== local.note) note.textContent = local.note;
+  }
   const show = (line, label, act, tone = "", progress = null) => {
     if (text.textContent !== line) text.textContent = line;
     el.dataset.tone = tone;
@@ -101,21 +121,40 @@ function drawService(el, name, res) {
     show(res.error, "Coba lagi", "start", "bad");
     return 4000;
   }
+  const other = s.model && s.model !== model; // layanannya sedang memakai model lain
+  const swap = other && `Ganti ke ${title}${s.installed ? "" : ` (unduh ${local.size})`}`;
+  if (s.state === "on" && other) {
+    show(`Yang sedang jalan ${LOCAL_MODELS[s.model]?.name || s.model}.`, swap, "start");
+    return 4000;
+  }
   if (s.state === "on") {
     show(s.own ? `${title} aktif. Ikut berhenti saat browser ditutup.` : `${title} aktif, dijalankan dari luar extension.`, s.own && "Hentikan", "stop", "ok");
     return 4000;
   }
   if (s.state === "busy") {
     const percent = s.progress === null ? "" : ` ${Math.round(s.progress * 100)}%`;
-    show(`${s.text || "Menyiapkan"}${percent}`, "Batalkan", "stop", "", s.progress);
+    show(`${s.text || "Menyiapkan"}${percent}`, swap || "Batalkan", swap ? "start" : "stop", "", s.progress);
     return 1000;
   }
-  if (s.state === "error") show(s.text, "Coba lagi", "start", "bad");
+  if (s.state === "error" && !other) show(s.text, "Coba lagi", "start", "bad");
   else show(`${title} belum jalan.`, s.installed ? "Jalankan" : first, "start");
   return 4000;
 }
 
 function buildService(el) {
+  const choice = document.createElement("div");
+  const label = document.createElement("label");
+  label.textContent = "Model";
+  const select = document.createElement("select");
+  select.id = label.htmlFor = `localModel-${el.id || el.dataset.service}`;
+  select.append(...Object.entries(LOCAL_MODELS).map(([key, m]) => new Option(`${m.name} (${m.size})`, key)));
+  select.addEventListener("change", async () => {
+    await chrome.storage.local.set({ localModel: select.value });
+    refreshService(el);
+  });
+  const note = document.createElement("p");
+  note.className = "hint";
+  choice.append(label, select, note);
   const text = document.createElement("p");
   text.setAttribute("role", "status");
   const bar = document.createElement("progress");
@@ -123,8 +162,8 @@ function buildService(el) {
   bar.setAttribute("aria-label", "Kemajuan unduhan");
   const button = document.createElement("button");
   button.type = "button";
-  el.append(text, bar, button);
-  return { text, bar, button };
+  el.append(choice, text, bar, button);
+  return { choice, select, note, text, bar, button };
 }
 
 document.addEventListener("visibilitychange", () => {

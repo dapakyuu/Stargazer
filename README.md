@@ -49,11 +49,23 @@ Penerjemah dipilih di popup. Kalau pilihanmu butuh API key yang belum diisi, Sta
 | Gemini | API key | Ada free tier. Teks yang dikirim lewat free tier boleh dipakai Google untuk melatih model. |
 | SiliconFlow | API key | Model gratisnya terutama di siliconflow.cn, yang pendaftarannya butuh nomor HP China. |
 | DeepSeek | API key | Berbayar per token. |
-| PLaMo lokal | Windows dan [penghubung](#penghubung-windows) | Berjalan di CPU. Unduhan awal sekitar 600 MB, memakai sekitar 1 GB RAM. |
+| PLaMo lokal | Windows dan [penghubung](#penghubung-windows) | Berjalan di CPU. Ada tiga ukuran, lihat [Model PLaMo](#model-plamo). |
 | Claude | Windows, [penghubung](#penghubung-windows), dan [Claude Code](https://code.claude.com/docs) yang sudah login | Memakai batas paket Claude milikmu sendiri, tanpa API key. |
 | Server AI | Ollama, LM Studio, llama.cpp, KoboldCpp, Jan, OpenRouter, atau server lain yang kompatibel dengan OpenAI | Alamatnya diisi di Pengaturan. |
 
 Kalau penyedia menolak karena terlalu banyak permintaan, Stargazer menunggu lalu mencoba lagi. Kalau tetap gagal, ia beralih ke penerjemah lain yang punya key, lalu ke Google Translate.
+
+### Model PLaMo
+
+| Model | Unduhan | RAM | Waktu per balon | Hasil |
+|---|---|---|---|---|
+| 0.8B | 600 MB | 1 GB | 0,4 detik | Paling cepat, tapi sering salah kata dan tertukar "aku" dengan "kamu". |
+| 2B (disarankan) | 1,8 GB | 3 GB | 1,5 detik | Jauh lebih tepat. |
+| 8B | 5,3 GB | 9 GB | 6 sampai 8 detik | Sedikit lebih tepat dari 2B. Butuh komputer dengan RAM 16 GB. |
+
+Waktunya diukur di laptop Core i5-8300H tanpa GPU. Bawaannya 0.8B.
+
+Modelnya dipilih di popup atau di Pengaturan, lalu diunduh dan dinyalakan lewat tombol di bawahnya. Model yang sudah diunduh tersimpan di `%LOCALAPPDATA%\Stargazer\plamo` dan boleh dihapus dari sana.
 
 ## Cara pakai
 
@@ -63,6 +75,7 @@ Kalau penyedia menolak karena terlalu banyak permintaan, Stargazer menunggu lalu
 - **Lihat aslinya:** klik terjemahannya. Klik sekali lagi untuk kembali.
 - **Edit:** arahkan kursor ke gambar yang sudah diterjemahkan, lalu klik **Edit**. Kotak bisa digeser, diubah ukurannya, dan diperbaiki teksnya. Teks yang terlewat bisa ditandai dengan menarik kursor di area kosong. Ctrl+Z mengurungkan, Delete menghapus kotak, Esc menutup editor.
 - **Simpan JPG:** tombolnya muncul di gambar yang sudah diterjemahkan.
+- **Unduh semua gambar (ZIP):** di popup, menyimpan semua gambar di halaman itu yang sudah selesai diterjemahkan ke satu file.
 - **Panel melayang:** klik ikon lepas di kanan atas popup. Panel bisa digeser, ditempel ke tepi kiri atau kanan layar, dan dikembalikan ke tombol extension.
 - **Ukuran teks:** atur dengan slider di popup.
 - **Glosarium:** isi nama dan istilah per seri, misalnya `魔王 = Raja Iblis`.
@@ -114,7 +127,7 @@ Alurnya: deteksi balon dan teks, OCR, penghapusan teks, lalu satu halaman diterj
 | `extension/offscreen.*` | Mesin: mengambil gambar, menerjemahkan, menyimpan hasil. |
 | `extension/engine/` | Worker deteksi dan OCR, penghapusan teks, penerjemah, unduhan model, simpanan halaman. |
 | `extension/content.js` | Deteksi gambar manga, mode otomatis, mode baca, antrean, dan overlay terjemahan. |
-| `extension/editor.js` | Editor kotak dan teks, simpan JPG. |
+| `extension/editor.js` | Editor kotak dan teks, simpan JPG dan ZIP. |
 | `extension/popup.*`, `extension/options.*` | Popup dan pengaturan. |
 | `extension/panel.js`, `extension/panel-frame.js` | Panel melayang. |
 | `extension/panduan.*`, `extension/keys.js` | Panduan API key dan peringatan key yang belum diisi. |
@@ -132,7 +145,7 @@ powershell -ExecutionPolicy Bypass -File extension\helper\helper.ps1 -Data serve
 
 ID di Firefox selalu `stargazer@dapakyuu.github.io`.
 
-Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.4.0`). GitHub Actions membuat zip kedua browser dan halaman rilisnya.
+Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.5.0`). GitHub Actions membuat zip kedua browser dan halaman rilisnya.
 
 Zip Firefox dari Actions belum ditandatangani. Unggah ke [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) sebagai versi baru dengan pilihan **On your own**, sertakan "Source code (zip)" dari halaman rilis sebagai kode sumbernya, lalu lampirkan `.xpi` hasilnya ke rilis dengan nama `Stargazer-Firefox-x.x.x.xpi`.
 
@@ -143,4 +156,4 @@ Zip Firefox dari Actions belum ditandatangani. Unggah ke [addons.mozilla.org/dev
 - OCR: [manga-ocr-2025-onnx](https://huggingface.co/l0wgear/manga-ocr-2025-onnx) untuk Jepang, [PP-OCRv5](https://huggingface.co/PaddlePaddle) untuk Korea dan China.
 - Penghapusan teks di server Python: [LaMa versi manga](https://github.com/Sanster/models/releases/tag/AnimeMangaInpainting).
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (Microsoft, lisensi MIT), disertakan di `extension/vendor/ort/`.
-- Penerjemah lokal: [PLaMo 3 Translate](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) (lisensi PLaMo Community) lewat [llama.cpp](https://github.com/ggml-org/llama.cpp).
+- Penerjemah lokal: [PLaMo 3 Translate](https://huggingface.co/pfnet/plamo-3-translate-2b-GGUF) (lisensi PLaMo Community) lewat [llama.cpp](https://github.com/ggml-org/llama.cpp).
