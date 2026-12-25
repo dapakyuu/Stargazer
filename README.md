@@ -24,18 +24,19 @@ Butuh versi 116 ke atas.
 
 ### Firefox
 
-Butuh versi 140 ke atas. Firefox biasa hanya menerima extension yang ditandatangani Mozilla secara permanen, sedangkan `Stargazer-Firefox-x.x.x.zip` belum ditandatangani. Pilihannya:
+Butuh versi 140 ke atas.
 
-- **Terpasang tetap:** pakai [Firefox Developer Edition](https://www.mozilla.org/firefox/developer/). Buka `about:config`, ubah `xpinstall.signatures.required` menjadi `false`, lalu buka `about:addons`, klik ikon roda gigi, pilih **Install Add-on From File**, dan pilih zip-nya.
-- **Sekadar mencoba di Firefox biasa:** buka `about:debugging#/runtime/this-firefox`, klik **Load Temporary Add-on**, lalu pilih zip-nya. Extension hilang saat Firefox ditutup, jadi modelnya perlu diunduh lagi.
+1. Buka [halaman rilis](https://github.com/dapakyuu/Stargazer/releases/latest) di Firefox, lalu klik `Stargazer-Firefox-x.x.x.xpi` di bagian **Assets**. File ini sudah ditandatangani Mozilla.
+2. Kalau Firefox bertanya, izinkan pemasangannya, lalu klik **Add**. Kalau filenya hanya terunduh, seret file itu ke jendela Firefox.
+3. Lanjutkan dari langkah 5 di atas.
 
-Setelah terpasang, lanjutkan dari langkah 5 di atas. Di Firefox, satu halaman butuh sekitar dua kali lebih lama daripada di Chrome, karena Firefox hanya memberi extension satu thread untuk membaca gambar.
+Di Firefox, satu halaman butuh sekitar dua kali lebih lama daripada di Chrome, karena Firefox hanya memberi extension satu thread untuk membaca gambar.
 
 ### Memperbarui
 
 Di Chrome dan Edge: unduh zip terbaru, timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions. Pakai folder yang sama: kalau foldernya berbeda, Chrome menganggapnya extension baru dan pengaturannya kosong lagi. Kalau memang harus pindah folder, pakai **Simpan cadangan** di Pengaturan lebih dulu.
 
-Di Firefox: pasang zip terbaru dengan cara yang sama, tanpa menghapus yang lama.
+Di Firefox: pasang `.xpi` terbaru dengan cara yang sama, tanpa menghapus yang lama.
 
 ## Memilih penerjemah
 
@@ -132,6 +133,8 @@ powershell -ExecutionPolicy Bypass -File extension\helper\helper.ps1 -Data serve
 ID di Firefox selalu `stargazer@dapakyuu.github.io`.
 
 Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.4.0`). GitHub Actions membuat zip kedua browser dan halaman rilisnya.
+
+Zip Firefox dari Actions belum ditandatangani. Unggah ke [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) sebagai versi baru dengan pilihan **On your own**, sertakan "Source code (zip)" dari halaman rilis sebagai kode sumbernya, lalu lampirkan `.xpi` hasilnya ke rilis dengan nama `Stargazer-Firefox-x.x.x.xpi`.
 
 ## Kredit
 

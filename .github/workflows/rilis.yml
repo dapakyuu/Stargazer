@@ -26,7 +26,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > catatan.md <<'CATATAN'
-          Unduh zip untuk browsermu di bagian **Assets** di bawah (bukan "Source code").
+          Unduh file untuk browsermu di bagian **Assets** di bawah (bukan "Source code").
 
           **Pasang di Chrome atau Edge** (116+, di komputer): `Stargazer-Chrome-x.x.x.zip`
 
@@ -35,7 +35,7 @@ jobs:
           3. Klik **Load unpacked**, lalu pilih folder **Stargazer** hasil ekstrak.
           4. Klik ikon Stargazer, lalu **Unduh model**.
 
-          **Pasang di Firefox** (140+): `Stargazer-Firefox-x.x.x.zip`. Zip ini belum ditandatangani Mozilla, jadi caranya berbeda. Lihat [petunjuk Firefox](https://github.com/dapakyuu/Stargazer#firefox).
+          **Pasang di Firefox** (140+): `Stargazer-Firefox-x.x.x.xpi`. Klik filenya di Firefox, lalu izinkan pemasangannya. Kalau hanya terunduh, seret filenya ke jendela Firefox. Zip Firefox di bawah hanya untuk pengembang.
 
           **Memperbarui di Chrome atau Edge:** timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions.
 
