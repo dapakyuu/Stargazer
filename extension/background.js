@@ -1,4 +1,4 @@
-// Stargazer service worker: menu, izin akses gambar, pengaturan, dan penerus pesan ke mesin (offscreen.js).
+// Latar belakang Stargazer (service worker di Chrome, event page di Firefox): menu, izin akses gambar, pengaturan, dan penerus pesan ke mesin (offscreen.js).
 import { DEFAULTS as ENGINE_DEFAULTS, NO_ADULT, sourceOf } from "./engine/translate.js";
 
 const DEFAULTS = {
@@ -48,7 +48,7 @@ async function setHeader(url, header) {
         action: { type: "modifyHeaders", requestHeaders: [header] },
         condition: {
           requestDomains: [host],
-          initiatorDomains: [chrome.runtime.id],
+          initiatorDomains: [new URL(chrome.runtime.getURL("")).hostname], // di Firefox berbeda dari ID extension
           tabIds: [chrome.tabs.TAB_ID_NONE],
           resourceTypes: ["xmlhttprequest", "other"],
         },
@@ -64,7 +64,7 @@ async function allowImage({ src, pageUrl }) {
   }
 }
 
-// Ollama dan sejenisnya menolak Origin chrome-extension:// kecuali diatur manual. Hanya untuk komputer sendiri.
+// Ollama dan sejenisnya menolak Origin milik extension kecuali diatur manual. Hanya untuk komputer sendiri.
 async function allowLocalAi({ engine, adultEngine, customUrl }) {
   if (engine !== "custom" && adultEngine !== "custom") return;
   try {
@@ -75,14 +75,31 @@ async function allowLocalAi({ engine, adultEngine, customUrl }) {
 }
 
 // ---------- Mesin (dokumen offscreen) ----------
+// Firefox tidak punya chrome.offscreen, tapi latar belakangnya berupa halaman: di sana mesinnya berupa iframe.
+let engineFrame = null;
+const engineHost = chrome.offscreen ?? {
+  hasDocument: async () => !!engineFrame,
+  createDocument: ({ url }) =>
+    new Promise((done) => {
+      engineFrame = document.createElement("iframe");
+      engineFrame.src = url;
+      engineFrame.onload = done;
+      document.body.append(engineFrame);
+    }),
+  closeDocument: async () => {
+    engineFrame?.remove();
+    engineFrame = null;
+  },
+};
+
 let creating = null;
 let waiting = 0;
 
 // hasDocument() sudah bernilai true sebelum dokumennya selesai dimuat, jadi semua pemanggil menunggu janji yang sama.
 function ensureEngine() {
   creating ??= (async () => {
-    if (await chrome.offscreen.hasDocument()) return;
-    await chrome.offscreen.createDocument({
+    if (await engineHost.hasDocument()) return;
+    await engineHost.createDocument({
       url: "offscreen.html",
       reasons: ["WORKERS"],
       justification: "Menjalankan model deteksi dan OCR manga di komputer pengguna.",
@@ -226,7 +243,7 @@ async function withSettings(op, msg) {
 const modelOp = async (op) => engine(op, { from: (await getSettings()).sourceLang });
 
 // ---------- Penghubung ke komputer (helper/helper.ps1): menyalakan PLaMo, Claude, dan server Python ----------
-// Selama ada layanan yang jalan, sambungannya dibiarkan terbuka; layanan ikut mati saat Chrome ditutup.
+// Selama ada layanan yang jalan, sambungannya dibiarkan terbuka; layanan ikut mati saat browser ditutup.
 let helperPort = null;
 let helperId = 0;
 let helperRest = 0;
@@ -240,8 +257,8 @@ function helperOpen() {
     helperWaits.delete(m.id);
   });
   port.onDisconnect.addListener(() => {
-    const why = chrome.runtime.lastError?.message || "";
-    const code = /not found|forbidden/i.test(why) ? "NO_HELPER" : "HELPER";
+    const why = (port.error || chrome.runtime.lastError)?.message || ""; // port.error hanya ada di Firefox
+    const code = /not found|forbidden|no such native/i.test(why) ? "NO_HELPER" : "HELPER";
     if (helperPort === port) helperPort = null;
     helperOwn.clear();
     for (const done of helperWaits.values()) done({ ok: false, code, error: `Penghubung berhenti. ${why}` });
@@ -250,9 +267,13 @@ function helperOpen() {
   return port;
 }
 
-async function helper({ cmd, name }, sender) {
-  // Hanya halaman milik extension; content script berada di halaman situs.
+// Hanya halaman milik extension; content script berada di halaman situs.
+function onlyOwnPage(sender) {
   if (!sender.url?.startsWith(chrome.runtime.getURL(""))) throw new Error("ditolak");
+}
+
+async function helper({ cmd, name }, sender) {
+  onlyOwnPage(sender);
   helperPort ??= helperOpen();
   const id = ++helperId;
   const res = await new Promise((done) => {
@@ -289,6 +310,11 @@ const HANDLERS = {
   editGet: ({ key }) => engine("editGet", { key }),
   editPut: ({ page }) => engine("editPut", { page }),
   openPanel: (_msg, sender) => chrome.tabs.sendMessage(sender.tab.id, { type: "openPanel" }, { frameId: 0 }),
+  // Untuk panel melayang di Firefox, lihat panel-frame.js.
+  tabs: async ({ call, args }, sender) => {
+    onlyOwnPage(sender);
+    return { ok: true, result: call === "sendMessage" ? await chrome.tabs.sendMessage(sender.tab.id, ...args) : sender.tab };
+  },
   openPopup: async (_msg, sender) => {
     await chrome.action.openPopup({ windowId: sender.tab.windowId });
     return { ok: true };
@@ -303,7 +329,7 @@ const HANDLERS = {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "engineIdle") {
-    if (!waiting) chrome.offscreen.closeDocument().catch(() => {});
+    if (!waiting) engineHost.closeDocument().catch(() => {});
     return false;
   }
   const handler = !msg?.target && HANDLERS[msg?.type];

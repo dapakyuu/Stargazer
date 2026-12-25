@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         # Halaman web biasa tidak boleh memakai paketmu; hanya extension (atau tanpa Origin, mis. curl).
         origin = self.headers.get("Origin")
-        if origin is not None and not origin.startswith("chrome-extension://"):
+        if origin is not None and not origin.startswith(("chrome-extension://", "moz-extension://")):
             return self._send(403, {"error": "origin ditolak"})
         if self.path != "/ask":
             return self._send(404, {"error": "tidak ada"})

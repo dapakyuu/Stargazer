@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stargazer",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Terjemahkan raw manga yang sedang dibuka ke Bahasa Indonesia atau English, langsung di atas balon kata.",
   "permissions": [
     "storage",

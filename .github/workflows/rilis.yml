@@ -1,4 +1,4 @@
-# Setiap tag v* menghasilkan rilis berisi zip extension yang siap dipasang.
+# Setiap tag v* menghasilkan rilis berisi zip extension untuk Chrome dan Firefox.
 name: Rilis
 
 on:
@@ -17,24 +17,28 @@ jobs:
         run: test "v$(jq -r .version extension/manifest.json)" = "$GITHUB_REF_NAME"
       - name: Buat zip
         run: |
+          node firefox.mjs
+          (cd dist/firefox && zip -r "../../Stargazer-Firefox-${GITHUB_REF_NAME#v}.zip" .)
           mv extension Stargazer
-          zip -r "Stargazer-${GITHUB_REF_NAME#v}.zip" Stargazer
+          zip -r "Stargazer-Chrome-${GITHUB_REF_NAME#v}.zip" Stargazer
       - name: Terbitkan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > catatan.md <<'CATATAN'
-          Unduh `Stargazer-x.x.x.zip` di bagian **Assets** di bawah (bukan "Source code").
+          Unduh zip untuk browsermu di bagian **Assets** di bawah (bukan "Source code").
 
-          **Pasang pertama kali** (Chrome atau Edge 116+, di komputer)
+          **Pasang di Chrome atau Edge** (116+, di komputer): `Stargazer-Chrome-x.x.x.zip`
 
           1. Ekstrak ke folder tetap. Jangan dipindah atau dihapus setelah dipasang.
           2. Buka `chrome://extensions`, lalu nyalakan **Developer mode**.
           3. Klik **Load unpacked**, lalu pilih folder **Stargazer** hasil ekstrak.
           4. Klik ikon Stargazer, lalu **Unduh model**.
 
-          **Memperbarui:** timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions.
+          **Pasang di Firefox** (140+): `Stargazer-Firefox-x.x.x.zip`. Zip ini belum ditandatangani Mozilla, jadi caranya berbeda. Lihat [petunjuk Firefox](https://github.com/dapakyuu/Stargazer#firefox).
+
+          **Memperbarui di Chrome atau Edge:** timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions.
 
           Petunjuk lengkap ada di [README](https://github.com/dapakyuu/Stargazer#readme).
           CATATAN
-          gh release create "$GITHUB_REF_NAME" "Stargazer-${GITHUB_REF_NAME#v}.zip" --title "Stargazer ${GITHUB_REF_NAME#v}" --notes-file catatan.md
+          gh release create "$GITHUB_REF_NAME" Stargazer-*.zip --title "Stargazer ${GITHUB_REF_NAME#v}" --notes-file catatan.md

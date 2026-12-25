@@ -285,10 +285,12 @@ const OPS = {
 };
 
 // ---------- Masa hidup ----------
-// Service worker dimatikan Chrome setelah 30 detik tanpa kejadian: selama ada pekerjaan, ia disapa berkala.
+// Latar belakang dimatikan browser setelah 30 detik tanpa kejadian: selama ada pekerjaan, ia disapa berkala.
+// Di Firefox mesin ini iframe di dalamnya, jadi disapa terus sampai masa menganggurnya habis.
+const inBackground = window.top !== window;
 let active = 0;
 let idleTimer = 0;
-setInterval(() => active && chrome.runtime.sendMessage({ type: "ping" }).catch(() => {}), 20_000);
+setInterval(() => (active || inBackground) && chrome.runtime.sendMessage({ type: "ping" }).catch(() => {}), 20_000);
 function busy(promise) {
   active++;
   clearTimeout(idleTimer);

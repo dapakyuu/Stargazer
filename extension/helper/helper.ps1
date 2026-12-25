@@ -1,6 +1,6 @@
-# Penghubung Stargazer: dijalankan Chrome (native messaging) supaya tombol di extension bisa menyalakan
+# Penghubung Stargazer: dijalankan Chrome atau Firefox (native messaging) supaya tombol di extension bisa menyalakan
 # PLaMo, Claude, dan server Python tanpa membuka file apa pun. Hanya ID extension yang terdaftar yang bisa memakainya.
-#   tanpa opsi      : dijalankan Chrome; pesan JSON lewat stdin/stdout
+#   tanpa opsi      : dijalankan browser; pesan JSON lewat stdin/stdout
 #   -Run <nama>     : dijalankan penghubung sendiri; menyiapkan lalu menjalankan satu layanan
 #   -Install <id>   : mendaftarkan penghubung untuk extension dengan ID itu
 # Berkas ini sengaja hanya berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8 tanpa BOM.
@@ -55,14 +55,17 @@ function Test-Listening($name) {
 
 # ---------- Mendaftarkan ----------
 if ($Install) {
-  if ($Install -notmatch '^[a-p]{32}$') { throw "ID extension tidak valid: $Install" }
+  $firefox = $Install -match '^[\w.-]+@[\w.-]+$' # ID Chrome berupa 32 huruf, ID Firefox berbentuk seperti email
+  if (-not $firefox -and $Install -notmatch '^[a-p]{32}$') { throw "ID extension tidak valid: $Install" }
   $same = $PSScriptRoot.TrimEnd('\') -eq $Data.TrimEnd('\')
   $script = if ($same) { '%~dp0helper.ps1' } else { Join-Path $PSScriptRoot 'helper.ps1' }
-  $launcher = Join-Path $Data 'stargazer-host.bat' # hanya dipanggil Chrome, tidak perlu dibuka
+  $launcher = Join-Path $Data 'stargazer-host.bat' # hanya dipanggil browser, tidak perlu dibuka
   [IO.File]::WriteAllText($launcher, "@`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`" -Data `"%~dp0.`"`r`n", [Text.Encoding]::Default)
-  $manifest = Join-Path $Data 'stargazer-host.json'
-  Write-Text $manifest (@{ name = $HOST_NAME; description = 'Stargazer'; path = $launcher; type = 'stdio'; allowed_origins = @("chrome-extension://$Install/") } | ConvertTo-Json)
-  $key = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HOST_NAME"
+  $about = @{ name = $HOST_NAME; description = 'Stargazer'; path = $launcher; type = 'stdio' }
+  if ($firefox) { $about.allowed_extensions = @($Install) } else { $about.allowed_origins = @("chrome-extension://$Install/") }
+  $manifest = Join-Path $Data $(if ($firefox) { 'stargazer-host-firefox.json' } else { 'stargazer-host.json' })
+  Write-Text $manifest ($about | ConvertTo-Json)
+  $key = "HKCU:\Software\$(if ($firefox) { 'Mozilla' } else { 'Google\Chrome' })\NativeMessagingHosts\$HOST_NAME"
   if (-not (Test-Path $key)) { [void](New-Item $key -Force) }
   Set-Item $key -Value $manifest
   return
@@ -182,7 +185,7 @@ if ($Run) {
   return
 }
 
-# ---------- Dijalankan Chrome ----------
+# ---------- Dijalankan browser ----------
 $stdin = [Console]::OpenStandardInput()
 $stdout = [Console]::OpenStandardOutput()
 $started = @{}
@@ -192,7 +195,7 @@ function Read-Bytes($count) {
   $got = 0
   while ($got -lt $count) {
     $n = $stdin.Read($buffer, $got, $count - $got)
-    if ($n -le 0) { return $null } # Chrome ditutup atau extension dimuat ulang
+    if ($n -le 0) { return $null } # browser ditutup atau extension dimuat ulang
     $got += $n
   }
   , $buffer

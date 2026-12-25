@@ -1,5 +1,5 @@
 // Dipakai popup.html dan options.html: tombol untuk menyalakan PLaMo, Claude, dan server Python.
-// Yang menjalankannya adalah penghubung (helper/helper.ps1), karena Chrome tidak mengizinkan extension membuka program.
+// Yang menjalankannya adalah penghubung (helper/helper.ps1), karena browser tidak mengizinkan extension membuka program.
 // Pemakaian: <div class="service" data-service="plamo"></div>, lalu showService(elemen, nama) kalau namanya berganti.
 const HELPER_VERSION = 1; // samakan dengan $VERSION di helper/helper.ps1
 const HELPER_FILES = ["helper.ps1", "claude_bridge.py", "stargazer_server.py", "requirements.txt"];
@@ -22,7 +22,7 @@ async function helperInstaller() {
     "foreach($part in ($all -split '(?m)^##FILE ' | Select-Object -Skip 1)){" +
     "$name,$text=$part -split '\\n',2;" +
     "[IO.File]::WriteAllText((Join-Path $to $name),$text,(New-Object Text.UTF8Encoding $false))};" +
-    `& (Join-Path $to 'helper.ps1') -Install ${chrome.runtime.id}`;
+    `& (Join-Path $to 'helper.ps1') -Install '${chrome.runtime.id}'`;
   const head = [
     "@echo off",
     "rem Pemasang penghubung Stargazer, cukup sekali. Tanpa hak admin; isinya disalin ke %LOCALAPPDATA%\\Stargazer.",
@@ -30,7 +30,7 @@ async function helperInstaller() {
     'set "STARGAZER_SELF=%~f0"',
     `"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "${run}"`,
     "if errorlevel 1 (echo. & echo Gagal memasang. & pause & exit /b 1)",
-    "echo Penghubung Stargazer terpasang. Kembali ke Chrome, tombolnya sudah bisa dipakai.",
+    "echo Penghubung Stargazer terpasang. Kembali ke browser, tombolnya sudah bisa dipakai.",
     'if not defined STARGAZER_QUIET "%SystemRoot%\\System32\\timeout.exe" /t 6',
     "exit /b 0",
   ];
@@ -102,7 +102,7 @@ function drawService(el, name, res) {
     return 4000;
   }
   if (s.state === "on") {
-    show(s.own ? `${title} aktif. Ikut berhenti saat Chrome ditutup.` : `${title} aktif, dijalankan dari luar extension.`, s.own && "Hentikan", "stop", "ok");
+    show(s.own ? `${title} aktif. Ikut berhenti saat browser ditutup.` : `${title} aktif, dijalankan dari luar extension.`, s.own && "Hentikan", "stop", "ok");
     return 4000;
   }
   if (s.state === "busy") {

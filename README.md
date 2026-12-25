@@ -1,6 +1,6 @@
 # Stargazer
 
-Extension Chrome/Edge untuk menerjemahkan raw manga Jepang, manhwa Korea, dan manhua China ke bahasa Indonesia atau Inggris. Teks asli di gambar dihapus, lalu terjemahannya ditulis langsung di balon kata.
+Extension Chrome, Edge, dan Firefox untuk menerjemahkan raw manga Jepang, manhwa Korea, dan manhua China ke bahasa Indonesia atau Inggris. Teks asli di gambar dihapus, lalu terjemahannya ditulis langsung di balon kata.
 
 Semuanya berjalan di browser. Tidak perlu server, dan bisa dipakai tanpa API key lewat Google Translate.
 
@@ -8,9 +8,13 @@ Semuanya berjalan di browser. Tidak perlu server, dan bisa dipakai tanpa API key
 
 ## Cara pasang
 
-Butuh Chrome atau Edge versi 116 ke atas, di komputer.
+Hanya untuk komputer.
 
-1. Buka [halaman rilis](https://github.com/dapakyuu/Stargazer/releases/latest), lalu unduh `Stargazer-x.x.x.zip` di bagian **Assets**. Jangan pilih "Source code".
+### Chrome dan Edge
+
+Butuh versi 116 ke atas.
+
+1. Buka [halaman rilis](https://github.com/dapakyuu/Stargazer/releases/latest), lalu unduh `Stargazer-Chrome-x.x.x.zip` di bagian **Assets**. Jangan pilih "Source code".
 2. Ekstrak ke folder tetap, misalnya di Documents. Jangan dipindah atau dihapus setelah dipasang.
 3. Buka `chrome://extensions` (di Edge: `edge://extensions`), lalu nyalakan **Developer mode**.
 4. Klik **Load unpacked**, lalu pilih folder **Stargazer** hasil ekstrak (yang berisi `manifest.json`).
@@ -18,9 +22,20 @@ Butuh Chrome atau Edge versi 116 ke atas, di komputer.
 6. Klik ikon Stargazer, pilih bahasa asli di **Dari**, lalu klik **Unduh model**. Ukurannya 152 MB untuk Jepang, atau sekitar 30 MB untuk Korea atau China, dan cukup sekali.
 7. Klik **Terjemahkan halaman ini**.
 
+### Firefox
+
+Butuh versi 140 ke atas. Firefox biasa hanya menerima extension yang ditandatangani Mozilla secara permanen, sedangkan `Stargazer-Firefox-x.x.x.zip` belum ditandatangani. Pilihannya:
+
+- **Terpasang tetap:** pakai [Firefox Developer Edition](https://www.mozilla.org/firefox/developer/). Buka `about:config`, ubah `xpinstall.signatures.required` menjadi `false`, lalu buka `about:addons`, klik ikon roda gigi, pilih **Install Add-on From File**, dan pilih zip-nya.
+- **Sekadar mencoba di Firefox biasa:** buka `about:debugging#/runtime/this-firefox`, klik **Load Temporary Add-on**, lalu pilih zip-nya. Extension hilang saat Firefox ditutup, jadi modelnya perlu diunduh lagi.
+
+Setelah terpasang, lanjutkan dari langkah 5 di atas. Di Firefox, satu halaman butuh sekitar dua kali lebih lama daripada di Chrome, karena Firefox hanya memberi extension satu thread untuk membaca gambar.
+
 ### Memperbarui
 
-Unduh zip terbaru, timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions. Pakai folder yang sama: kalau foldernya berbeda, Chrome menganggapnya extension baru dan pengaturannya kosong lagi. Kalau memang harus pindah folder, pakai **Simpan cadangan** di Pengaturan lebih dulu.
+Di Chrome dan Edge: unduh zip terbaru, timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions. Pakai folder yang sama: kalau foldernya berbeda, Chrome menganggapnya extension baru dan pengaturannya kosong lagi. Kalau memang harus pindah folder, pakai **Simpan cadangan** di Pengaturan lebih dulu.
+
+Di Firefox: pasang zip terbaru dengan cara yang sama, tanpa menghapus yang lama.
 
 ## Memilih penerjemah
 
@@ -56,17 +71,17 @@ Kalau penyedia menolak karena terlalu banyak permintaan, Stargazer menunggu lalu
 
 ## Penghubung (Windows)
 
-Chrome tidak mengizinkan extension menjalankan program. PLaMo, Claude, dan server Python dinyalakan oleh penghubung kecil lewat jalur resmi Chrome, *native messaging*. Penghubung tidak diperlukan untuk penerjemah lain.
+Browser tidak mengizinkan extension menjalankan program. PLaMo, Claude, dan server Python dinyalakan oleh penghubung kecil lewat jalur resmi browser, *native messaging*. Penghubung tidak diperlukan untuk penerjemah lain.
 
 1. Pilih PLaMo atau Claude di popup, lalu klik **Pasang penghubung**.
 2. Buka `Pasang-Stargazer.cmd` yang terunduh. Windows bisa menampilkan peringatan karena file itu tidak ditandatangani secara digital.
 3. Tombol untuk menjalankan layanannya muncul di popup.
 
-Tidak butuh hak admin atau Python. Data disimpan di `%LOCALAPPDATA%\Stargazer`. Layanan berhenti saat tombol **Hentikan** diklik, extension dimuat ulang, atau Chrome ditutup. Kalau folder extension dipindah, pasang penghubung sekali lagi.
+Tidak butuh hak admin atau Python. Data disimpan di `%LOCALAPPDATA%\Stargazer`. Layanan berhenti saat tombol **Hentikan** diklik, extension dimuat ulang, atau browser ditutup. Pasang sekali di tiap browser yang dipakai. Di Chrome dan Edge, kalau folder extension dipindah, pasang penghubung sekali lagi.
 
 Kalau PLaMo gagal menyala di komputer yang masih baru, pasang dulu [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
-Untuk menghapusnya, hapus folder tersebut dan kunci registry `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.stargazer.helper`.
+Untuk menghapusnya, hapus folder tersebut dan kunci registry `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.stargazer.helper` (Firefox: `HKCU\Software\Mozilla\NativeMessagingHosts\com.stargazer.helper`).
 
 ## Data dan privasi
 
@@ -78,7 +93,7 @@ Untuk menghapusnya, hapus folder tersebut dan kunci registry `HKCU\Software\Goog
 ## Batasan
 
 - Bahasa asli dipilih manual. Halaman Korea yang dibaca dengan pilihan Jepang tidak akan diterjemahkan dengan benar.
-- Kecepatannya sekitar 2–3 detik per halaman di laptop i5-8300H, ditambah waktu penerjemah.
+- Kecepatannya sekitar 2–3 detik per halaman di laptop i5-8300H (Firefox sekitar 4–5 detik), ditambah waktu penerjemah.
 - Efek suara (SFX) yang besar biasanya tidak dideteksi sebagai teks, jadi dibiarkan.
 - Hanya membaca gambar `<img>`. Situs yang menggambar halaman ke `<canvas>` belum didukung.
 - Gambar yang tidak bisa diambil langsung akan diambil lewat screenshot tab. Cara ini hanya berhasil untuk gambar yang muat di layar dan tidak berada di dalam iframe.
@@ -86,7 +101,9 @@ Untuk menghapusnya, hapus folder tersebut dan kunci registry `HKCU\Software\Goog
 
 ## Untuk pengembang
 
-Tidak ada proses build. Clone repo ini, lalu **Load unpacked** folder `extension/`.
+Untuk Chrome tidak ada proses build. Clone repo ini, lalu **Load unpacked** folder `extension/`.
+
+Untuk Firefox, jalankan `node firefox.mjs` (Node 20.11+). Kode yang sama disalin ke `dist/firefox/` dengan `manifest.json` yang disesuaikan, lalu bisa dimuat lewat `about:debugging`.
 
 Alurnya: deteksi balon dan teks, OCR, penghapusan teks, lalu satu halaman diterjemahkan sekaligus bersama glosarium, catatan karakter, dan dialog terakhir halaman sebelumnya.
 
@@ -101,6 +118,7 @@ Alurnya: deteksi balon dan teks, OCR, penghapusan teks, lalu satu halaman diterj
 | `extension/panel.js`, `extension/panel-frame.js` | Panel melayang. |
 | `extension/panduan.*`, `extension/keys.js` | Panduan API key dan peringatan key yang belum diisi. |
 | `extension/service.js` | Tombol layanan dan pembuat file pemasang penghubung. |
+| `firefox.mjs` | Pembuat paket Firefox. |
 | `extension/helper/` | Penghubung (`helper.ps1`), jembatan Claude, dan server Python opsional. |
 
 Server Python opsional memakai model yang lebih besar, tapi hanya untuk bahasa Jepang dan jauh lebih lambat di CPU. Aktifkan lewat **Pemroses gambar: Server Python** di Pengaturan.
@@ -111,7 +129,9 @@ Supaya data penghubung tersimpan di folder proyek (`server/`, tidak ikut di-comm
 powershell -ExecutionPolicy Bypass -File extension\helper\helper.ps1 -Data server -Install <ID extension>
 ```
 
-Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.3.1`). GitHub Actions membuat zip dan halaman rilisnya.
+ID di Firefox selalu `stargazer@dapakyuu.github.io`.
+
+Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.4.0`). GitHub Actions membuat zip kedua browser dan halaman rilisnya.
 
 ## Kredit
 
