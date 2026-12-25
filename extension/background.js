@@ -1,5 +1,6 @@
 // Latar belakang Stargazer (service worker di Chrome, event page di Firefox): menu, izin akses gambar, pengaturan, dan penerus pesan ke mesin (offscreen.js).
 import { DEFAULTS as ENGINE_DEFAULTS, NO_ADULT, sourceOf } from "./engine/translate.js";
+import { update } from "./update.js";
 
 const DEFAULTS = {
   ...ENGINE_DEFAULTS,
@@ -327,6 +328,10 @@ const HANDLERS = {
     dataUrl: await chrome.tabs.captureVisibleTab(sender.tab.windowId, { format: "png" }),
   }),
   helper,
+  update: async (msg, sender) => {
+    onlyOwnPage(sender);
+    return update(msg);
+  },
   health: async () => ({ ok: (await fetch(`${(await getSettings()).serverUrl}/health`)).ok }),
 };
 

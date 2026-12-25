@@ -37,8 +37,8 @@ jobs:
 
           **Pasang di Firefox** (140+): `Stargazer-Firefox-x.x.x.xpi`. Klik filenya di Firefox, lalu izinkan pemasangannya. Kalau hanya terunduh, seret filenya ke jendela Firefox. Zip Firefox di bawah hanya untuk pengembang.
 
-          **Memperbarui di Chrome atau Edge:** timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions.
+          **Memperbarui:** dari 0.6.0 ke atas, Stargazer memperbarui dirinya sendiri (di Chrome dan Edge setelah penghubung dipasang lewat popup). Dari versi yang lebih lama, pasang manual sekali: di Chrome atau Edge timpa isi folder yang lama lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions, di Firefox pasang `.xpi` tanpa menghapus yang lama.
 
           Petunjuk lengkap ada di [README](https://github.com/dapakyuu/Stargazer#readme).
           CATATAN
-          gh release create "$GITHUB_REF_NAME" Stargazer-*.zip --title "Stargazer ${GITHUB_REF_NAME#v}" --notes-file catatan.md
+          gh release create "$GITHUB_REF_NAME" Stargazer-*.zip dist/firefox-updates.json --title "Stargazer ${GITHUB_REF_NAME#v}" --notes-file catatan.md

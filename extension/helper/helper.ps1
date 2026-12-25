@@ -1,5 +1,6 @@
 # Penghubung Stargazer: dijalankan Chrome atau Firefox (native messaging) supaya tombol di extension bisa menyalakan
-# model lokal, Claude, dan server Python tanpa membuka file apa pun. Hanya ID extension yang terdaftar yang bisa memakainya.
+# model lokal, Claude, dan server Python tanpa membuka file apa pun, dan memperbarui extension.
+# Hanya ID extension yang terdaftar yang bisa memakainya.
 #   tanpa opsi      : dijalankan browser; pesan JSON lewat stdin/stdout
 #   -Run <nama>     : dijalankan penghubung sendiri; menyiapkan lalu menjalankan satu layanan (-Use = model lokalnya)
 #   -Install <id>   : mendaftarkan penghubung untuk extension dengan ID itu
@@ -8,7 +9,7 @@ param([string]$Data = $PSScriptRoot, [string]$Run, [string]$Use, [string]$Instal
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$VERSION = 2 # samakan dengan HELPER_VERSION di service.js
+$VERSION = 3 # samakan dengan HELPER_VERSION di service.js
 $HOST_NAME = 'com.stargazer.helper'
 $PORTS = @{ server = 5566; plamo = 5567; claude = 5568 }
 $SHELL = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -284,6 +285,72 @@ function Get-Status($name, $use) {
   $s
 }
 
+# ---------- Memperbarui extension di Chrome dan Edge (yang meminta: update.js) ----------
+$RELEASES = 'https://github.com/dapakyuu/Stargazer/releases/download'
+$Stage = Join-Path $Data 'update'
+
+function Get-ExtensionVersion($dir) {
+  $about = [IO.File]::ReadAllText((Join-Path $dir 'manifest.json')) | ConvertFrom-Json
+  if ($about.name -ne 'Stargazer') { throw 'Isi folder extension tidak dikenal.' }
+  [version]$about.version
+}
+function Save-Update($version, $sha) {
+  $dir = Join-Path $Stage $sha
+  if (Test-Path -LiteralPath $dir) { return }
+  if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force } # unduhan versi sebelumnya
+  [void](New-Item -ItemType Directory -Force $Stage)
+  $zip = Join-Path $Stage 'new.zip'
+  Push-Location -LiteralPath $Stage
+  & (Join-Path $env:SystemRoot 'System32\curl.exe') -sSL --fail --max-time 600 -o new.zip "$RELEASES/v$version/Stargazer-Chrome-$version.zip"
+  Pop-Location
+  if ($LASTEXITCODE) { throw 'Unduhan gagal. Cek koneksi internet, lalu coba lagi.' }
+  if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha) { throw 'Unduhannya rusak.' }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$dir.tmp")
+  if ((Get-ExtensionVersion "$dir.tmp\Stargazer") -ne [version]$version) { throw 'Versi di dalam unduhan tidak cocok.' }
+  Move-Item -LiteralPath "$dir.tmp" $dir # baru diberi nama asli setelah lengkap
+  Remove-Item -LiteralPath $zip
+}
+# Browser tidak memberi tahu extension letak foldernya. ID-nya adalah hash dari alamat folder itu, jadi dari semua
+# alamat folder di berkas pengaturan browser hanya yang hash-nya sama yang dipakai.
+function Find-Extension($id) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $files = Get-ChildItem "$env:LOCALAPPDATA\*\User Data\*\*Preferences", "$env:LOCALAPPDATA\*\*\User Data\*\*Preferences" -File -ErrorAction SilentlyContinue
+  foreach ($file in $files) {
+    try { $text = [IO.File]::ReadAllText($file.FullName) } catch [IO.IOException] { continue }
+    foreach ($m in [regex]::Matches($text, '"path":"([A-Za-z]:(?:[^"\\]|\\.)+)"')) {
+      $path = [regex]::Unescape($m.Groups[1].Value)
+      $hash = $sha.ComputeHash([Text.Encoding]::Unicode.GetBytes($path))[0..15]
+      $made = -join ($hash | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+      if ($made -eq $id -and (Test-Path -LiteralPath (Join-Path $path 'manifest.json'))) { return $path }
+    }
+  }
+  throw 'Folder extension tidak ditemukan.'
+}
+# manifest.json paling akhir: kalau terputus di tengah jalan, versinya masih yang lama sehingga pemasangannya diulang.
+function Copy-Into($from, $to) {
+  Get-ChildItem -LiteralPath $from -Force | Sort-Object { $_.Name -eq 'manifest.json' } | Copy-Item -Destination $to -Recurse -Force
+}
+function Install-Update($version, $sha, $id) {
+  $to = Find-Extension $id
+  if ((Get-ExtensionVersion $to) -ge [version]$version) { return } # sudah ditimpa lewat browser lain; tinggal dimuat ulang
+  for ($up = $to; $up; $up = [IO.Path]::GetDirectoryName($up)) {
+    if (Test-Path -LiteralPath (Join-Path $up '.git')) { throw 'Folder extension ini repo git, jadi perbarui lewat git pull.' }
+  }
+  $new = Join-Path $Stage "$sha\Stargazer"
+  if (-not (Test-Path -LiteralPath $new)) { throw 'Unduhannya sudah tidak ada.' }
+  $old = Join-Path $Stage 'old'
+  if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+  Copy-Item -LiteralPath $to $old -Recurse
+  try { Copy-Into $new $to } catch {
+    $why = $_.Exception.Message
+    try { Copy-Into $old $to } catch {}
+    throw "Folder extension tidak bisa ditimpa. $why"
+  }
+  # Penghubung hasil Pasang-Stargazer.cmd ikut diperbarui. Kalau gagal, extension yang akan meminta memasangnya lagi.
+  if ($PSScriptRoot.TrimEnd('\') -eq $Data.TrimEnd('\')) { try { Copy-Into (Join-Path $new 'helper') $PSScriptRoot } catch {} }
+}
+
 try {
   while ($true) {
     $head = Read-Bytes 4
@@ -293,6 +360,17 @@ try {
     $body = Read-Bytes $size
     if ($null -eq $body) { break }
     $msg = [Text.Encoding]::UTF8.GetString($body) | ConvertFrom-Json
+    if ($msg.cmd -in 'fetch', 'apply') {
+      $reply = @{ update = $true; ok = $true }
+      $turn = New-Object Threading.Mutex $false, 'StargazerUpdate' # dua browser bisa memintanya bersamaan
+      try {
+        try { [void]$turn.WaitOne() } catch [Threading.AbandonedMutexException] {}
+        if ("$($msg.version)" -notmatch '^\d+(\.\d+){1,3}$' -or "$($msg.sha)" -notmatch '^[0-9a-f]{64}$' -or "$($msg.extension)" -notmatch '^[a-p]{32}$') { throw 'Permintaan tidak dikenal.' }
+        if ($msg.cmd -eq 'fetch') { Save-Update $msg.version $msg.sha } else { Install-Update $msg.version $msg.sha $msg.extension }
+      } catch { $reply.ok = $false; $reply.error = $_.Exception.Message } finally { $turn.Close() }
+      Send-Reply $reply
+      continue
+    }
     try {
       $name = "$($msg.name)"
       if (-not $PORTS.ContainsKey($name)) { throw 'layanan tidak dikenal' }

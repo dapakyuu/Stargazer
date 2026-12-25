@@ -1,7 +1,7 @@
 // Dipakai popup.html dan options.html: tombol untuk menyalakan model lokal, Claude, dan server Python.
 // Yang menjalankannya adalah penghubung (helper/helper.ps1), karena browser tidak mengizinkan extension membuka program.
 // Pemakaian: <div class="service" data-service="plamo"></div>, lalu showService(elemen, nama) kalau namanya berganti.
-const HELPER_VERSION = 2; // samakan dengan $VERSION di helper/helper.ps1
+const HELPER_VERSION = 3; // samakan dengan $VERSION di helper/helper.ps1
 const HELPER_FILES = ["helper.ps1", "claude_bridge.py", "stargazer_server.py", "requirements.txt"];
 const SERVICES = {
   plamo: { name: "Model lokal" }, // nama dan ukurannya mengikuti model yang dipilih, lihat LOCAL_MODELS
@@ -44,6 +44,15 @@ async function helperInstaller() {
   ];
   return [...head, ...files].join("\n").replace(/\r?\n/g, "\r\n");
 }
+
+async function downloadInstaller() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([await helperInstaller()], { type: "application/octet-stream" }));
+  a.download = "Pasang-Stargazer.cmd";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+const OPEN_INSTALLER = "Buka file Pasang-Stargazer.cmd yang baru diunduh (Ctrl+J). Kalau Windows bertanya, izinkan.";
 
 const callHelper = (cmd, name, model) =>
   chrome.runtime.sendMessage({ type: "helper", cmd, name, model, version: HELPER_VERSION }).then(
@@ -97,11 +106,7 @@ function drawService(el, name, res, model) {
     button.onclick = async () => {
       button.disabled = true;
       if (act !== "install") return refreshService(el, act);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([await helperInstaller()], { type: "application/octet-stream" }));
-      a.download = "Pasang-Stargazer.cmd";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+      await downloadInstaller();
       el.waiting = true;
       refreshService(el);
     };
@@ -111,7 +116,7 @@ function drawService(el, name, res, model) {
   if (res.code === "NO_HELPER" || (s && s.version !== HELPER_VERSION)) {
     if (!/Windows/.test(navigator.userAgent)) show(`${title} hanya bisa dijalankan dari extension di Windows.`);
     else if (el.waiting) {
-      show("Buka file Pasang-Stargazer.cmd yang baru diunduh (Ctrl+J). Kalau Windows bertanya, izinkan. Setelah selesai, tombol Jalankan muncul di sini.", "Unduh lagi", "install");
+      show(`${OPEN_INSTALLER} Setelah selesai, tombol Jalankan muncul di sini.`, "Unduh lagi", "install");
     } else if (s) show("Penghubung ke komputer ini perlu diperbarui.", "Perbarui penghubung", "install");
     else show(`${title} berjalan di komputermu, jadi butuh penghubung. Dipasang sekali saja.`, "Pasang penghubung", "install");
     return 2000;

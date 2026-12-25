@@ -34,9 +34,15 @@ Di Firefox, satu halaman butuh sekitar dua kali lebih lama daripada di Chrome, k
 
 ### Memperbarui
 
-Di Chrome dan Edge: unduh zip terbaru, timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions. Pakai folder yang sama: kalau foldernya berbeda, Chrome menganggapnya extension baru dan pengaturannya kosong lagi. Kalau memang harus pindah folder, pakai **Simpan cadangan** di Pengaturan lebih dulu.
+Mulai versi 0.6.0, Stargazer memperbarui dirinya dari halaman rilis. Versi sebelumnya perlu diperbarui manual sekali.
 
-Di Firefox: pasang `.xpi` terbaru dengan cara yang sama, tanpa menghapus yang lama.
+- **Firefox:** tidak ada yang perlu dilakukan. Firefox memeriksanya sendiri kira-kira sekali sehari.
+- **Chrome dan Edge di Windows:** butuh [penghubung](#penghubung-windows), karena extension tidak bisa menulis foldernya sendiri. Kalau belum ada, popup menawarkannya saat versi baru muncul. Setelah itu versi baru diunduh di latar belakang dan terpasang saat browser dibuka lagi. Tombol **Pasang sekarang** di popup memasangnya saat itu juga; muat ulang halaman manga yang sedang terbuka setelahnya.
+- **Chrome dan Edge di Mac atau Linux:** popup hanya memberi tahu. Pasang manual.
+
+Cara manual di Chrome dan Edge: unduh zip terbaru, timpa isi folder yang lama, lalu klik ikon muat ulang di kartu Stargazer pada halaman extensions. Pakai folder yang sama: kalau foldernya berbeda, Chrome menganggapnya extension baru dan pengaturannya kosong lagi. Kalau memang harus pindah folder, pakai **Simpan cadangan** di Pengaturan lebih dulu.
+
+Cara manual di Firefox: pasang `.xpi` terbaru dengan cara yang sama, tanpa menghapus yang lama.
 
 ## Memilih penerjemah
 
@@ -85,7 +91,7 @@ Modelnya dipilih di popup atau di Pengaturan, lalu diunduh dan dinyalakan lewat 
 
 ## Penghubung (Windows)
 
-Browser tidak mengizinkan extension menjalankan program. PLaMo, Claude, dan server Python dinyalakan oleh penghubung kecil lewat jalur resmi browser, *native messaging*. Penghubung tidak diperlukan untuk penerjemah lain.
+Browser tidak mengizinkan extension menjalankan program. PLaMo, Claude, dan server Python dinyalakan oleh penghubung kecil lewat jalur resmi browser, *native messaging*. Di Chrome dan Edge, penghubung juga yang memperbarui folder extension. Selain untuk itu, penghubung tidak diperlukan.
 
 1. Pilih PLaMo atau Claude di popup, lalu klik **Pasang penghubung**.
 2. Buka `Pasang-Stargazer.cmd` yang terunduh. Windows bisa menampilkan peringatan karena file itu tidak ditandatangani secara digital.
@@ -102,6 +108,7 @@ Untuk menghapusnya, hapus folder tersebut dan kunci registry `HKCU\Software\Goog
 - Deteksi dan pembacaan teks berjalan di komputermu.
 - Teks halaman dikirim ke penerjemah yang kamu pilih, atau ke penerjemah cadangan kalau pilihanmu gagal. PLaMo dan Server AI di komputer sendiri memprosesnya secara lokal.
 - Gambar halaman hanya dikirim keluar kalau **AI membaca langsung dari gambar** dinyalakan di Pengaturan.
+- Di Chrome dan Edge, extension memeriksa versi terbaru di GitHub paling sering sejam sekali. Unduhannya dicocokkan dengan SHA-256 dari GitHub sebelum dipasang. Untuk menemukan folder extension, penghubung mencari alamat foldernya di berkas pengaturan browser (`Preferences`), dan tidak ada yang dikirim keluar.
 - API key disimpan di penyimpanan extension di browser. File dari **Simpan cadangan** ikut memuat API key, jadi jangan dibagikan.
 
 ## Batasan
@@ -131,6 +138,7 @@ Alurnya: deteksi balon dan teks, OCR, penghapusan teks, lalu satu halaman diterj
 | `extension/popup.*`, `extension/options.*` | Popup dan pengaturan. |
 | `extension/panel.js`, `extension/panel-frame.js` | Panel melayang. |
 | `extension/panduan.*`, `extension/keys.js` | Panduan API key dan peringatan key yang belum diisi. |
+| `extension/update.js` | Pembaruan otomatis di Chrome dan Edge. |
 | `extension/service.js` | Tombol layanan dan pembuat file pemasang penghubung. |
 | `firefox.mjs` | Pembuat paket Firefox. |
 | `extension/helper/` | Penghubung (`helper.ps1`), jembatan Claude, dan server Python opsional. |
@@ -145,9 +153,9 @@ powershell -ExecutionPolicy Bypass -File extension\helper\helper.ps1 -Data serve
 
 ID di Firefox selalu `stargazer@dapakyuu.github.io`.
 
-Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.5.0`). GitHub Actions membuat zip kedua browser dan halaman rilisnya.
+Untuk merilis, naikkan `version` di `extension/manifest.json`, lalu push tag dengan nomor yang sama (misalnya `v0.6.0`). GitHub Actions membuat zip kedua browser, `firefox-updates.json` (daftar versi yang dibaca Firefox), dan halaman rilisnya. Sejak saat itu pengguna Chrome dan Edge mulai menerima versi barunya.
 
-Zip Firefox dari Actions belum ditandatangani. Unggah ke [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) sebagai versi baru dengan pilihan **On your own**, sertakan "Source code (zip)" dari halaman rilis sebagai kode sumbernya, lalu lampirkan `.xpi` hasilnya ke rilis dengan nama `Stargazer-Firefox-x.x.x.xpi`.
+Zip Firefox dari Actions belum ditandatangani. Unggah ke [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) sebagai versi baru dengan pilihan **On your own**, sertakan "Source code (zip)" dari halaman rilis sebagai kode sumbernya, lalu lampirkan `.xpi` hasilnya ke rilis dengan nama `Stargazer-Firefox-x.x.x.xpi`. Namanya harus tepat, karena alamat itulah yang diunduh Firefox pengguna saat memperbarui.
 
 ## Kredit
 

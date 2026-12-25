@@ -166,6 +166,47 @@ $("#download").addEventListener("click", () => {
   checkModel("modelDownload");
 });
 
+// ---------- Pembaruan extension, lihat update.js ----------
+let waitHelper = false; // pemasang penghubungnya sudah diunduh, tinggal dibuka
+async function showUpdate(cmd) {
+  const res = await chrome.runtime.sendMessage({ type: "update", cmd }).catch(() => null);
+  const u = res?.result;
+  $("#update").hidden = !u;
+  if (!u) return;
+  const windows = /Windows/.test(navigator.userAgent);
+  waitHelper &&= u.state === "helper";
+  $("#updateLink").hidden = u.state === "ready";
+  $("#updateButton").hidden = !windows;
+  $("#updateButton").disabled = false;
+  if (u.state === "ready") {
+    $("#updateText").textContent = `Stargazer ${u.version} siap. Terpasang sendiri saat browser dibuka lagi. Kalau dipasang sekarang, muat ulang halaman manganya setelah itu.`;
+    $("#updateButton").textContent = "Pasang sekarang";
+    $("#updateButton").onclick = () => runUpdate("install", "Memasang");
+  } else if (u.state === "error") {
+    $("#updateText").textContent = `Stargazer ${u.version} belum terpasang. ${u.error}`;
+    $("#updateButton").textContent = "Coba lagi";
+    $("#updateButton").onclick = () => runUpdate("prepare", "Mengunduh");
+  } else if (!windows) {
+    $("#updateText").textContent = `Stargazer ${u.version} sudah tersedia.`;
+  } else {
+    $("#updateText").textContent = waitHelper
+      ? `${OPEN_INSTALLER} Setelah selesai, pembaruannya diunduh sendiri.`
+      : `Stargazer ${u.version} sudah tersedia. Pasang penghubung sekali saja, lalu versi baru akan terpasang sendiri.`;
+    $("#updateButton").textContent = waitHelper ? "Unduh lagi" : "Pasang penghubung";
+    $("#updateButton").onclick = async () => {
+      await downloadInstaller();
+      waitHelper = true;
+      showUpdate();
+    };
+    if (waitHelper) setTimeout(() => waitHelper && showUpdate("prepare"), 2000);
+  }
+}
+function runUpdate(cmd, doing) {
+  $("#updateButton").disabled = true;
+  $("#updateButton").textContent = `${doing}…`;
+  return showUpdate(cmd);
+}
+
 // ---------- Glosarium ----------
 const parseTerms = (text) =>
   text
@@ -247,6 +288,7 @@ $("#adult").addEventListener("change", async () => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.series && seriesNow) showSeries(seriesNow);
+  if (changes.update && !waitHelper) showUpdate();
   if ([...KEY_SETTINGS, "adultEngine"].some((k) => changes[k])) showEngineHint();
 });
 
@@ -280,7 +322,7 @@ $("#detach").addEventListener("click", async () => {
 // Dari popup, pengaturan dan panduan key dibuka di panel melayang di atas halaman. Di dalam panel, atau di halaman
 // yang tidak bisa dipasangi panel (mis. tab baru), dibuka di tempat yang sama.
 document.addEventListener("click", async (e) => {
-  const page = e.target.closest?.("a")?.getAttribute("href");
+  const page = e.target.closest?.("a:not([target])")?.getAttribute("href");
   if (!page || window.top !== window) return;
   e.preventDefault();
   if (await openPanel(page)) window.close();
@@ -298,6 +340,7 @@ document.addEventListener("click", async (e) => {
   showEngineHint();
 
   checkEngine();
+  showUpdate();
 
   const tab = await activeTab();
   let host = "";
